@@ -855,6 +855,14 @@
                 });
             }, [activeSauveteurIds, sauveursAyantQuitte]);
 
+            // Correcteur orthographique (poste principal) : les noms des sauveteurs entrent dans le
+            // dictionnaire, pour ne plus être soulignés (les autres postes n'ont pas electronAPI)
+            useEffect(() => {
+                if (window.electronAPI && window.electronAPI.ajouterAuDictionnaire && masterSauveteursList.length) {
+                    window.electronAPI.ajouterAuDictionnaire(masterSauveteursList.map(s => s.name).filter(Boolean));
+                }
+            }, [masterSauveteursList]);
+
             const sauveteursSurSite = useMemo(() => {
                 return activeSauveteurIds
                     .filter(function(id) { return !sauveursAyantQuitte.includes(id); })
