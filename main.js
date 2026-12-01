@@ -1,4 +1,4 @@
-const { app, BrowserWindow, ipcMain, dialog, powerSaveBlocker } = require('electron');
+const { app, BrowserWindow, ipcMain, dialog, powerSaveBlocker, Menu } = require('electron');
 const { autoUpdater } = require('electron-updater');
 const path = require('path');
 
@@ -18,6 +18,7 @@ const { creerPareFeu } = require('./serveur/parefeu');
 const { creerProfilReseau } = require('./serveur/profil-reseau');
 const { reprendreMemoireNavigateur, reglagesARecopier, marquerReglagesRecopies } = require('./serveur/migration');
 const { recupererBaseNationale, deconnecterBaseNationale } = require('./serveur/base-nationale');
+const { installerCorrecteur } = require('./serveur/correcteur');
 
 let mainWindow;
 let serveurSSF = null; // { serveur, port, hote }
@@ -42,6 +43,8 @@ function createWindow() {
     title: 'Application SSF',
   });
 
+  // Correcteur orthographique en français et menu au clic droit dans les champs de saisie
+  installerCorrecteur(mainWindow, { Menu });
   mainWindow.loadURL(`http://localhost:${serveurSSF.port}/index.html`);
   mainWindow.setMenuBarVisibility(false);
 }
