@@ -1418,8 +1418,19 @@
 
 
             return (
-                <div className="min-h-screen bg-gradient-to-br from-blue-50 to-blue-100 p-4">
+                <div className={`min-h-screen bg-gradient-to-br from-blue-50 to-blue-100 ${isFullscreen ? 'px-4 pb-4' : 'p-4'}`}>
                     <div className="w-full mx-auto">
+                    {/* En plein écran, l'en-tête est masqué : ce bouton (ou la touche Échap) permet d'en sortir */}
+                    {isFullscreen && (
+                        <button
+                            onClick={toggleFullscreen}
+                            className="bg-slate-600 text-white px-3 py-1 rounded-b-lg hover:bg-slate-700 font-semibold text-xs shadow"
+                            style={{position: 'fixed', top: 0, right: '16px', zIndex: 9000, opacity: 0.85}}
+                            title="Quitter le plein écran (ou touche Échap)"
+                        >
+                            📐 Quitter le plein écran
+                        </button>
+                    )}
                     {/* Bandeau utilisateurs connectés */}
                     {!EST_POSTE_PRINCIPAL && <BandeauConsultation connexion={connexion} rescueId={currentRescueId} surCopie={handleExport} />}
                     {!EST_POSTE_PRINCIPAL && connexion.codeRequis && <ModalCodeSession connexion={connexion} />}
@@ -1430,8 +1441,8 @@
                         </div>
                     )}
 
-                        {/* En-tête */}
-                        <div className="bg-white rounded-lg shadow-lg p-6 mb-6">
+                        {/* En-tête (masqué en plein écran pour que les onglets soient tout en haut) */}
+                        <div className={`bg-white rounded-lg shadow-lg p-6 mb-6${isFullscreen ? ' hidden' : ''}`}>
                             <div className="flex items-center justify-between flex-wrap gap-4">
                                 <div className="flex items-center gap-4">
                                     <div className="bg-blue-600 text-white p-3 rounded-full">

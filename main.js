@@ -19,6 +19,7 @@ const { creerProfilReseau } = require('./serveur/profil-reseau');
 const { reprendreMemoireNavigateur, reglagesARecopier, marquerReglagesRecopies } = require('./serveur/migration');
 const { recupererBaseNationale, deconnecterBaseNationale } = require('./serveur/base-nationale');
 const { installerCorrecteur } = require('./serveur/correcteur');
+const { installerZoom } = require('./serveur/zoom');
 
 let mainWindow;
 let serveurSSF = null; // { serveur, port, hote }
@@ -46,6 +47,8 @@ function createWindow() {
 
   // Correcteur orthographique en français et menu au clic droit dans les champs de saisie
   correcteurSSF = installerCorrecteur(mainWindow, { Menu });
+  // Zoom : Ctrl + / Ctrl - / Ctrl 0 et Ctrl + roulette de la souris
+  installerZoom(mainWindow);
   mainWindow.loadURL(`http://localhost:${serveurSSF.port}/index.html`);
   mainWindow.setMenuBarVisibility(false);
 }
