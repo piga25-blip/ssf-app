@@ -19,6 +19,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
   installUpdate: () => ipcRenderer.invoke('install-update'),
   recupererBaseNationale: () => ipcRenderer.invoke('base-nationale-recuperer'),
   deconnecterBaseNationale: () => ipcRenderer.invoke('base-nationale-deconnecter'),
+  ajouterAuDictionnaire: (noms) => ipcRenderer.send('dictionnaire-ajouter', noms),
   refocusWindow: () => ipcRenderer.send('refocus-window'),
   unstickWindow: () => ipcRenderer.send('unstick-window'),
 });

@@ -19,11 +19,13 @@ const { creerProfilReseau } = require('./serveur/profil-reseau');
 const { reprendreMemoireNavigateur, reglagesARecopier, marquerReglagesRecopies } = require('./serveur/migration');
 const { recupererBaseNationale, deconnecterBaseNationale } = require('./serveur/base-nationale');
 const { installerCorrecteur } = require('./serveur/correcteur');
+const { installerZoom } = require('./serveur/zoom');
 
 let mainWindow;
 let serveurSSF = null; // { serveur, port, hote }
 let moteurSSF = null;  // données des secours (fichiers, journal)
 let canalSSF = null;   // canal temps réel avec les postes
+let correcteurSSF = null; // correcteur orthographique de la fenêtre (dictionnaire des noms)
 // Jeton secret transmis à la seule fenêtre de ce poste (preload.js) : il en fait le poste principal
 const JETON_PRINCIPAL = crypto.randomBytes(24).toString('hex');
 
@@ -44,7 +46,9 @@ function createWindow() {
   });
 
   // Correcteur orthographique en français et menu au clic droit dans les champs de saisie
-  installerCorrecteur(mainWindow, { Menu });
+  correcteurSSF = installerCorrecteur(mainWindow, { Menu });
+  // Zoom : Ctrl + / Ctrl - / Ctrl 0 et Ctrl + roulette de la souris
+  installerZoom(mainWindow);
   mainWindow.loadURL(`http://localhost:${serveurSSF.port}/index.html`);
   mainWindow.setMenuBarVisibility(false);
 }
@@ -249,6 +253,12 @@ ipcMain.on('get-reglages-repris-sync', (event) => {
   event.returnValue = (mainWindow && event.sender === mainWindow.webContents) ? reglagesARecopier(app.getPath('userData')) : null;
 });
 ipcMain.on('reglages-recopies', () => marquerReglagesRecopies(app.getPath('userData')));
+
+// Noms des sauveteurs ajoutés au dictionnaire du correcteur (uniquement la fenêtre de ce poste)
+ipcMain.on('dictionnaire-ajouter', (event, noms) => {
+  if (!mainWindow || event.sender !== mainWindow.webContents || !correcteurSSF || !Array.isArray(noms)) return;
+  correcteurSSF.ajouterNoms(noms.filter(n => typeof n === 'string').slice(0, 5000));
+});
 
 // Jeton du poste principal, pour preload.js (uniquement la fenêtre de ce poste)
 ipcMain.on('get-jeton-sync', (event) => {
