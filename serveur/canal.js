@@ -14,7 +14,7 @@
 //   renvoyé à chaque changement, et ne peut rien modifier.
 // Toute action acceptée est renvoyée à TOUS les postes, dans l'ordre où le serveur l'a appliquée.
 //
-// Messages poste → serveur : bonjour, ouvrir, action, lister, supprimer, toutSupprimer, renommer, modeReseau,
+// Messages poste → serveur : bonjour, ouvrir, action, ajouterTopo, lister, supprimer, toutSupprimer, renommer, modeReseau,
 //   saisieDistante, roleDuPoste, changerCode, changerCodePartenaire, pareFeuVerifier, pareFeuAutoriser, profilPrive
 // Messages serveur → poste : bienvenue, etat, action, accepte, refus, postes, dossiers, reseau, role, code-requis,
 //   extrait (postes partenaires seulement)
@@ -119,6 +119,13 @@ const creerCanal = ({ serveurHttp, moteur, jetonPrincipal, versionApp, reseau = 
                         // À tous les postes, celui qui l'a envoyée compris : chacun l'applique dans cet ordre
                         diffuser({ type: 'action', action: msg.action, version, emetteur: poste.nom });
                         diffuserExtrait();
+                        return;
+                    }
+                    case 'ajouterTopo': {
+                        // Image de topo (poste principal) : enregistrée puis ajoutée au secours comme une action
+                        const { action, version } = moteur.ajouterTopo(msg, poste.nom);
+                        envoyer(ws, { type: 'accepte', ref: msg.ref, version });
+                        diffuser({ type: 'action', action, version, emetteur: poste.nom });
                         return;
                     }
                     case 'renommer': {

@@ -20,6 +20,7 @@ const CLES_DONNEES = [
     'planning', 'startHour', 'totalDays',
     'missionInfo', 'clotureInfo',
     'mcMode', 'mcIdentifiant', 'mcConfigured', 'mcRecopie',
+    'topos',
 ];
 
 // Actions permises aux postes de saisie (autres postes du réseau, quand le poste principal autorise
@@ -65,6 +66,10 @@ const etatInitialDonnees = (startHour) => ({
     mcIdentifiant: '',
     mcConfigured: false,
     mcRecopie: null, // PC Base Arrière en recopie d'une main courante papier : { auteur, commenceLe }
+    // Topographies de la cavité (onglet 🗺️ Topo) : [{ id, nom, fichier, largeur, hauteur, positions }]
+    // fichier : image enregistrée par le serveur (dossier « topos » des données de l'application) ;
+    // positions : { lettre du point phone: { x, y } }, x et y entre 0 et 1 (fraction de l'image)
+    topos: [],
 });
 
 // ---------- Numéros de main courante (lot 2) ----------
@@ -156,6 +161,9 @@ const extraitPartenaire = (etat) => {
         })),
     };
 };
+
+// Applique une transformation aux positions des points phone de chaque topo
+const positionsTopos = (etat, transformer) => (etat.topos || []).map(t => ({ ...t, positions: transformer(t.positions || {}) }));
 
 // Index du créneau de 15 min du planning correspondant à un horodatage (heure locale)
 const indexCreneau = (etat, iso) => {
@@ -412,7 +420,8 @@ const ACTIONS_DONNEES = {
     },
 
     'POINTS_PHONE/SUPPRIMER'(etat, { lettre }) {
-        return { ...etat, pointsPhone: etat.pointsPhone.filter(pp => lettrePointPhone(pp) !== lettre) };
+        return { ...etat, pointsPhone: etat.pointsPhone.filter(pp => lettrePointPhone(pp) !== lettre),
+            topos: positionsTopos(etat, (p) => { const r = { ...p }; delete r[lettre]; return r; }) };
     },
 
     // Modifie un point phone ; les lignes de main courante qui le citaient sont mises à jour
@@ -432,6 +441,11 @@ const ACTIONS_DONNEES = {
             pointsPhone: etat.pointsPhone.map((pp, i) => i === position ? nouveau : pp),
             events: etat.events.map(ev => (ev.pointPhone === ancienAffichage || ev.pointPhone === ancienneLettre)
                 ? { ...ev, pointPhone: nouvelAffichage } : ev),
+            // Sur les topos, le point phone garde sa place sous sa nouvelle lettre
+            topos: lettre === ancienneLettre ? etat.topos : positionsTopos(etat, (p) => {
+                if (!p[ancienneLettre]) return p;
+                const r = { ...p, [lettre]: p[ancienneLettre] }; delete r[ancienneLettre]; return r;
+            }),
         };
     },
 
@@ -441,7 +455,43 @@ const ACTIONS_DONNEES = {
 
     // Ne garde que le point phone du PC
     'POINTS_PHONE/VIDER'(etat) {
-        return { ...etat, pointsPhone: [POINT_PHONE_PC] };
+        return { ...etat, pointsPhone: [POINT_PHONE_PC], topos: positionsTopos(etat, (p) => (p.PC ? { PC: p.PC } : {})) };
+    },
+
+    // ===== Topographies (onglet 🗺️ Topo) =====
+
+    // Topo ajoutée : l'image est déjà enregistrée par le serveur (moteur.ajouterTopo)
+    'TOPOS/AJOUTER'(etat, { topo }) {
+        if (!topo || !/^[a-f0-9]{16,40}$/.test(String(topo.id)) || !/^[a-f0-9]{16,40}\.(png|jpg)$/.test(String(topo.fichier))) refuser('Topo invalide');
+        if (!(topo.largeur > 0) || !(topo.hauteur > 0)) refuser('Topo invalide : dimensions inconnues');
+        if ((etat.topos || []).some(t => t.id === topo.id)) return etat;
+        const nom = String(topo.nom || '').trim() || 'Topo';
+        return { ...etat, topos: [...(etat.topos || []), { id: topo.id, nom, fichier: topo.fichier, largeur: topo.largeur, hauteur: topo.hauteur, positions: {} }] };
+    },
+
+    'TOPOS/RENOMMER'(etat, { id, nom }) {
+        const nouveau = String(nom || '').trim();
+        if (!nouveau) refuser('Nom de topo vide');
+        if (!(etat.topos || []).some(t => t.id === id)) refuser('Cette topo n’existe plus (supprimée sur un autre poste ?).');
+        return { ...etat, topos: etat.topos.map(t => t.id === id ? { ...t, nom: nouveau } : t) };
+    },
+
+    'TOPOS/SUPPRIMER'(etat, { id }) {
+        return { ...etat, topos: (etat.topos || []).filter(t => t.id !== id) };
+    },
+
+    // Place (x, y entre 0 et 1) ou retire (x null) un point phone sur une topo
+    'TOPOS/PLACER_POINT_PHONE'(etat, { id, lettre, x, y }) {
+        if (!(etat.topos || []).some(t => t.id === id)) refuser('Cette topo n’existe plus (supprimée sur un autre poste ?).');
+        if (!etat.pointsPhone.some(pp => lettrePointPhone(pp) === lettre)) refuser(`Le point phone « ${lettre} » n'existe plus (supprimé sur un autre poste ?).`);
+        const retirer = x === null || x === undefined;
+        if (!retirer && !(x >= 0 && x <= 1 && y >= 0 && y <= 1)) refuser('Position hors de la topo');
+        return { ...etat, topos: etat.topos.map(t => {
+            if (t.id !== id) return t;
+            const positions = { ...(t.positions || {}) };
+            if (retirer) delete positions[lettre]; else positions[lettre] = { x: Math.round(x * 10000) / 10000, y: Math.round(y * 10000) / 10000 };
+            return { ...t, positions };
+        }) };
     },
 
     // ===== Secrétaires =====
@@ -882,6 +932,10 @@ const creerActionsDonnees = (dispatch) => {
         modifierPointPhone: (ancienneLettre, lettre, nom, typePP) => dispatch({ type: 'POINTS_PHONE/MODIFIER', ancienneLettre, lettre, nom, typePP }),
         changerOrdrePointPhone: (lettre, ordre) => dispatch({ type: 'POINTS_PHONE/CHANGER_ORDRE', lettre, ordre }),
         viderPointsPhone: () => dispatch({ type: 'POINTS_PHONE/VIDER' }),
+        // Topographies (l'ajout passe par le serveur, qui enregistre l'image : voir Topo.jsx)
+        renommerTopo: (id, nom) => dispatch({ type: 'TOPOS/RENOMMER', id, nom }),
+        supprimerTopo: (id) => dispatch({ type: 'TOPOS/SUPPRIMER', id }),
+        placerPointPhoneTopo: (id, lettre, x, y) => dispatch({ type: 'TOPOS/PLACER_POINT_PHONE', id, lettre, x, y }),
         // Main courante (lignes construites par les écrans : identifiant, numéro et heure compris)
         ajouterLigneMC: (evenement) => dispatch({ type: 'MC/AJOUTER', evenement }),
         recopierLigneMC: (evenement) => dispatch({ type: 'MC/RECOPIER', evenement }),

@@ -623,6 +623,7 @@
     <script type="text/babel" src="Planning.jsx"></script>
     <script type="text/babel" src="Teams.jsx"></script>
     <script type="text/babel" src="Dashboard.jsx"></script>
+    <script type="text/babel" src="Topo.jsx"></script>
     <script type="text/babel" src="GestionPointsPhone.jsx"></script>
     <script type="text/babel" src="GestionListe.jsx"></script>
     <script type="text/babel" src="Modals.jsx"></script>
@@ -652,7 +653,7 @@
             const {
                 masterSauveteursList, activeSauveteurIds, sauveteurPermanentNumbers, nextPermanentNumber,
                 teams, usedTeamNumbers, secretaires, pointsPhone, events, nextEventNumber,
-                planning, startHour, totalDays, missionInfo, clotureInfo, mcMode, mcIdentifiant, mcConfigured, mcRecopie,
+                planning, startHour, totalDays, missionInfo, clotureInfo, mcMode, mcIdentifiant, mcConfigured, mcRecopie, topos,
             } = donnees;
             const [currentSecretaire, setCurrentSecretaire] = useState(''); // Secrétaire mémorisé pour ce PC
             const [showSecretaireModal, setShowSecretaireModal] = useState(false); // Modal changement secrétaire
@@ -1629,6 +1630,12 @@
                                     📍 Progression Équipes
                                 </button>
                                 <button 
+                                    onClick={() => setActiveTab('topo')}
+                                    className={`tab-button ${activeTab === 'topo' ? 'active' : ''}`}
+                                >
+                                    🗺️ Topo
+                                </button>
+                                <button 
                                     onClick={() => setActiveTab('synthese')}
                                     className={`tab-button ${activeTab === 'synthese' ? 'active' : ''}`}
                                 >
@@ -1896,6 +1903,18 @@
                                         events={events}
                                         mcMode={mcMode}
                                         mcIdentifiant={mcIdentifiant}
+                                    />
+                                ) : activeTab === 'topo' ? (
+                                    <TopoTab
+                                        topos={topos || []}
+                                        pointsPhone={pointsPhone}
+                                        events={events}
+                                        teams={teams}
+                                        masterSauveteursList={masterSauveteursList}
+                                        actions={actions}
+                                        connexion={connexion}
+                                        estPrincipal={connexion.role === 'principal'}
+                                        clotureInfo={clotureInfo}
                                     />
                                 ) : activeTab === 'progression' ? (
                                     <ProgressionTab

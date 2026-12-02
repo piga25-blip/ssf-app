@@ -74,7 +74,8 @@ app.whenReady().then(async () => {
   // Interface précompilée (tablettes) ; SSF_SANS_PRECOMPILATION=1 : transformation dans le navigateur
   const precompilation = process.env.SSF_SANS_PRECOMPILATION ? null
     : creerPrecompilation(__dirname, path.join(app.getPath('userData'), 'cache-interface'), { version: app.getVersion() });
-  serveurSSF = await demarrerServeur({ racine: __dirname, port, hote: reglages.modeReseau ? '0.0.0.0' : '127.0.0.1', precompilation });
+  serveurSSF = await demarrerServeur({ racine: __dirname, port, hote: reglages.modeReseau ? '0.0.0.0' : '127.0.0.1', precompilation,
+    dossierTopos: path.join(app.getPath('userData'), 'topos') });
   // Mode réseau actif : ce poste ne doit pas se mettre en veille (les autres postes en dépendent)
   let blocageVeille = null;
   const ajusterVeille = (actif) => {

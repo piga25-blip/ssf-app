@@ -14,7 +14,7 @@ const html = fs.readFileSync(path.join(RACINE, 'index.html'), 'utf8');
 const styles = [...html.matchAll(/<style[^>]*>([\s\S]*?)<\/style>/g)].map(m => m[1]).join('\n');
 const fichiers = ['index.html', ...fs.readdirSync(RACINE).filter(f => f.endsWith('.jsx'))];
 // Classes propres à l'application (repères pour les tests, l'impression…), sans style Tailwind
-const PROPRES = /^(no-print|print-only|tab-button|active|modal-overlay|zone-synthese|section-synthese|section-detail|liste-activite-synthese|alerte-recopie-synthese|impression-.*|group|peer)$/;
+const PROPRES = /^(no-print|print-only|tab-button|active|modal-overlay|zone-synthese|section-synthese|section-detail|liste-activite-synthese|alerte-recopie-synthese|zone-topo|fenetre-topo|impression-.*|group|peer)$/;
 // Classes déjà sans style au 02/12/2026 (marges, survols, arrondis…), laissées telles quelles pour ne
 // pas changer l'apparence des écrans filmés ; à traiter avec la version qui suivra la revue des films.
 // Toute AUTRE classe sans style fait échouer ce contrôle.
