@@ -108,7 +108,7 @@ const NAVIGATEUR = path.join(__dirname, 'aides', 'navigateur');
             && (await texte(a)).includes('Poste de saisie') && (await texte(bb)).includes('consultation seule'));
 
         // ===== 5. Changement du code
-        await b(p, 'Changer le code').click();
+        await b(p, 'Changer le code').first().click(); // le premier : code de session (le second : code partenaire)
         await p.waitForTimeout(2000);
         const nouveau = await p.locator('span.font-mono.text-2xl').first().innerText();
         controler(`5. Nouveau code ${nouveau} : les autres postes doivent le saisir`, nouveau !== code && (await texte(a)).includes('Code de session') && (await texte(bb)).includes('Code de session'));

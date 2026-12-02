@@ -58,11 +58,19 @@ app.whenReady().then(async () => {
   const port = process.env.SSF_PORT !== undefined ? parseInt(process.env.SSF_PORT, 10) : 8080;
   // Mode réseau (réglage conservé) : désactivé par défaut → ce poste seulement
   const fichierReglages = path.join(app.getPath('userData'), 'reglages-serveur.json');
-  let reglages = { modeReseau: false, saisieDistante: false, codeSession: null, rolesPostes: {} };
+  let reglages = { modeReseau: false, saisieDistante: false, codeSession: null, codePartenaire: null, rolesPostes: {} };
   const enregistrerReglages = () => fs.writeFileSync(fichierReglages, JSON.stringify(reglages, null, 1));
   const nouveauCode = () => String(crypto.randomInt(0, 1000000)).padStart(6, '0');
   try { reglages = { ...reglages, ...JSON.parse(fs.readFileSync(fichierReglages, 'utf8')) }; } catch (e) { /* premier lancement */ }
-  if (reglages.modeReseau && !reglages.codeSession) { reglages.codeSession = nouveauCode(); enregistrerReglages(); }
+  // Code des postes partenaires (PC pompiers…) : toujours différent du code de session
+  const nouveauCodePartenaire = () => { let c; do { c = nouveauCode(); } while (c === reglages.codeSession); return c; };
+  const completerCodes = () => {
+    let change = false;
+    if (!reglages.codeSession) { reglages.codeSession = nouveauCode(); change = true; }
+    if (!reglages.codePartenaire || reglages.codePartenaire === reglages.codeSession) { reglages.codePartenaire = nouveauCodePartenaire(); change = true; }
+    return change;
+  };
+  if (reglages.modeReseau && completerCodes()) enregistrerReglages();
   // Interface précompilée (tablettes) ; SSF_SANS_PRECOMPILATION=1 : transformation dans le navigateur
   const precompilation = process.env.SSF_SANS_PRECOMPILATION ? null
     : creerPrecompilation(__dirname, path.join(app.getPath('userData'), 'cache-interface'), { version: app.getVersion() });
@@ -93,10 +101,13 @@ app.whenReady().then(async () => {
   if (reglages.modeReseau) verifierPareFeu().then(() => canalSSF && canalSSF.informerPrincipal());
   const reseau = {
     infos: () => ({ actif: serveurSSF.hote === '0.0.0.0', port: serveurSSF.port, saisieDistante: !!reglages.saisieDistante, code: reglages.codeSession,
+      codePartenaire: reglages.codePartenaire,
       // Le code QR contient le code de session : la tablette se connecte sans le saisir
       adresses: adressesReseau().map(a => {
         const p = profils.find(x => x.interface === a.interface);
         return { ...a, qr: codeQR(`http://${a.adresse}:${serveurSSF.port}/?code=${reglages.codeSession || ''}`),
+          // Code QR des postes partenaires : page de l'extrait de la main courante, avec le code partenaire
+          qrPartenaire: codeQR(`http://${a.adresse}:${serveurSSF.port}/partenaire.html?code=${reglages.codePartenaire || ''}`),
           ...(p ? { profil: p.profil, nomReseau: p.nom, bloqueTout: p.bloqueTout } : {}) };
       }),
       profilRefuse,
@@ -106,7 +117,7 @@ app.whenReady().then(async () => {
       if (!actif && canalSSF) canalSSF.deconnecterDistants();
       ajusterVeille(actif);
       reglages.modeReseau = actif;
-      if (actif && !reglages.codeSession) reglages.codeSession = nouveauCode();
+      if (actif) completerCodes();
       enregistrerReglages();
       if (actif && (pareFeu || profilReseau)) {
         await verifierPareFeu();
@@ -148,9 +159,11 @@ app.whenReady().then(async () => {
     // Code de session et rôle de chaque poste (réglages conservés)
     session: {
       code: () => reglages.codeSession,
-      changerCode: () => { reglages.codeSession = nouveauCode(); reglages.rolesPostes = {}; enregistrerReglages(); },
+      changerCode: () => { do { reglages.codeSession = nouveauCode(); } while (reglages.codeSession === reglages.codePartenaire); reglages.rolesPostes = {}; enregistrerReglages(); },
       roleDe: (idPoste) => reglages.rolesPostes[idPoste],
       definirRole: (idPoste, role) => { reglages.rolesPostes[idPoste] = role; enregistrerReglages(); },
+      codePartenaire: () => reglages.codePartenaire,
+      changerCodePartenaire: () => { reglages.codePartenaire = nouveauCodePartenaire(); enregistrerReglages(); },
     } });
   console.log(`Serveur SSF : http://localhost:${serveurSSF.port}`);
   createWindow();

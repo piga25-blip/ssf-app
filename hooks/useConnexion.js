@@ -74,6 +74,9 @@ const useConnexion = ({ surEtat, surAction, surRefus }) => {
                 const r = rappels.current;
                 switch (msg.type) {
                     case 'bienvenue':
+                        // Code partenaire saisi sur la page de l'application : page de l'extrait à la place
+                        // (le serveur n'envoie de toute façon rien d'autre à un poste partenaire)
+                        if (msg.role === 'partenaire') { ferme = true; ws.close(); window.location.replace('/partenaire.html'); return; }
                         setRole(msg.role); setVersionServeur(msg.versionApp); setMonNom(msg.nom || null);
                         if (versionInitiale.current === null) versionInitiale.current = msg.versionApp;
                         else if (msg.versionApp !== versionInitiale.current) setVersionChangee(true);
@@ -83,7 +86,7 @@ const useConnexion = ({ surEtat, surAction, surRefus }) => {
                     case 'action': if (r.surAction) r.surAction(msg.action, msg.version, msg.emetteur); break;
                     case 'postes': setPostes(msg.liste || []); break;
                     case 'dossiers': setDossiers(msg.liste || []); break;
-                    case 'reseau': setReseau({ actif: msg.actif, port: msg.port, adresses: msg.adresses || [], saisieDistante: !!msg.saisieDistante, code: msg.code || null, pareFeu: msg.pareFeu || null }); break;
+                    case 'reseau': setReseau({ actif: msg.actif, port: msg.port, adresses: msg.adresses || [], saisieDistante: !!msg.saisieDistante, code: msg.code || null, codePartenaire: msg.codePartenaire || null, pareFeu: msg.pareFeu || null }); break;
                     case 'role': setRole(msg.role); break;
                     case 'refus': if (r.surRefus) r.surRefus(msg.raison); break;
                     case 'code-requis': codeDemande = true; setCodeRequis({ erreur: msg.erreur || null }); break;

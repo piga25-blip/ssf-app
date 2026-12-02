@@ -1,0 +1,118 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Extrait de la main courante SSF</title>
+    <style>
+        .barre { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between;
+            background: #1f2937; color: #fff; padding: 10px 14px; border-radius: 8px; margin-bottom: 14px; font-family: Arial, sans-serif; font-size: 14px; }
+        .barre input { padding: 6px 8px; border-radius: 4px; border: none; font-size: 14px; }
+        .barre button { background: #b91c1c; color: #fff; padding: 8px 16px; border: none; border-radius: 5px; font-size: 14px; font-weight: bold; cursor: pointer; }
+        .etat-ok { color: #86efac; } .etat-ko { color: #fca5a5; }
+        #fenetre-code { font-family: Arial, sans-serif; max-width: 420px; margin: 60px auto; padding: 24px; border: 1px solid #ccc; border-radius: 10px; }
+        #fenetre-code input { font-size: 28px; letter-spacing: 6px; width: 100%; text-align: center; padding: 8px; box-sizing: border-box; }
+        #fenetre-code button { margin-top: 12px; width: 100%; padding: 10px; font-size: 16px; background: #b91c1c; color: #fff; border: none; border-radius: 6px; cursor: pointer; }
+    </style>
+    <script src="extrait-partenaire.js"></script>
+</head>
+<body>
+    <!-- Page des postes partenaires (PC pompiers…) : seules les lignes de la main courante que le
+         PC SSF transmet (catégories cochées, sauf exceptions) arrivent ici, en direct ; rien ne peut
+         être modifié. Connexion avec le code partenaire (différent du code de session). -->
+    <div id="fenetre-code" style="display:none">
+        <h2 style="margin-top:0">🤝 Extrait de la main courante SSF</h2>
+        <p>Saisissez le <strong>code partenaire</strong> à 6 chiffres donné par le PC SSF, ou photographiez son code QR « Partenaire ».</p>
+        <p id="erreur-code" style="color:#b91c1c;font-weight:bold"></p>
+        <input id="saisie-code" inputmode="numeric" maxlength="6" placeholder="000000">
+        <button id="valider-code">Se connecter</button>
+    </div>
+    <div id="page" style="display:none">
+        <div class="barre ne-pas-imprimer">
+            <span>🤝 Poste partenaire — <span id="etat" class="etat-ko">connexion…</span></span>
+            <span>Transmis à : <input id="destinataire" placeholder="ex. PC pompiers" size="18">
+                <button id="imprimer">🖨️ Imprimer</button></span>
+        </div>
+        <div id="document"></div>
+    </div>
+    <script>
+        (function () {
+            // Code partenaire : lu dans l'adresse du code QR (?code=…, puis retiré), sinon gardé
+            var lireCode = function () {
+                try {
+                    var p = new URLSearchParams(window.location.search);
+                    if (p.has('code')) { localStorage.setItem('ssf_code_session', p.get('code')); window.history.replaceState(null, '', window.location.pathname); }
+                    return localStorage.getItem('ssf_code_session') || '';
+                } catch (e) { return ''; }
+            };
+            var idPoste = (function () {
+                try {
+                    var id = localStorage.getItem('ssf_id_poste');
+                    if (!id) { id = 'p-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 10); localStorage.setItem('ssf_id_poste', id); }
+                    return id;
+                } catch (e) { return 'p-' + Math.random().toString(36).slice(2, 10); }
+            })();
+            var style = document.createElement('style');
+            style.textContent = STYLE_EXTRAIT_PARTENAIRE;
+            document.head.appendChild(style);
+
+            var extrait = null, heure = null, ws = null, delai = 1000, arret = false;
+            var el = function (id) { return document.getElementById(id); };
+            try { el('destinataire').value = localStorage.getItem('ssf_destinataire_partenaire') || ''; } catch (e) { }
+            el('destinataire').addEventListener('input', function () {
+                try { localStorage.setItem('ssf_destinataire_partenaire', el('destinataire').value); } catch (e) { }
+                afficher();
+            });
+            el('imprimer').addEventListener('click', function () { window.print(); });
+
+            var afficher = function () {
+                if (!extrait) { el('document').innerHTML = '<p class="extrait-vide">Aucun secours ouvert sur le PC SSF pour le moment.</p>'; return; }
+                var html = htmlExtraitPartenaire(extrait, { destinataire: el('destinataire').value.trim(), heure: heure });
+                el('document').innerHTML = html.slice(html.indexOf('<body>') + 6, html.lastIndexOf('</body>'));
+            };
+            var etat = function (texte, ok) { el('etat').textContent = texte; el('etat').className = ok ? 'etat-ok' : 'etat-ko'; };
+            var demanderCode = function (erreur) {
+                el('page').style.display = 'none';
+                el('fenetre-code').style.display = '';
+                el('erreur-code').textContent = erreur ? '⚠️ ' + erreur : '';
+                el('saisie-code').focus();
+            };
+            el('valider-code').addEventListener('click', function () {
+                var c = el('saisie-code').value.trim();
+                if (!c) return;
+                try { localStorage.setItem('ssf_code_session', c); } catch (e) { }
+                el('fenetre-code').style.display = 'none';
+                arret = false; connecter();
+            });
+            el('saisie-code').addEventListener('keydown', function (e) { if (e.key === 'Enter') el('valider-code').click(); });
+
+            var connecter = function () {
+                var proto = window.location.protocol === 'https:' ? 'wss' : 'ws';
+                ws = new WebSocket(proto + '://' + window.location.host + '/canal?poste=' + encodeURIComponent(idPoste) + '&code=' + encodeURIComponent(lireCode()));
+                ws.onopen = function () { delai = 1000; };
+                ws.onmessage = function (ev) {
+                    var msg; try { msg = JSON.parse(ev.data); } catch (e) { return; }
+                    if (msg.type === 'code-requis') { arret = true; demanderCode(msg.erreur); return; }
+                    if (msg.type === 'bienvenue') {
+                        // Code de session (et non partenaire) : application complète
+                        if (msg.role !== 'partenaire') { arret = true; ws.close(); window.location.replace('/'); return; }
+                        el('fenetre-code').style.display = 'none';
+                        el('page').style.display = '';
+                        etat('✅ connecté au PC SSF', true);
+                        return;
+                    }
+                    if (msg.type === 'extrait') { extrait = msg.extrait; heure = new Date().toLocaleString('fr-FR'); afficher(); }
+                };
+                ws.onclose = function () {
+                    if (arret) return;
+                    etat('🔴 connexion perdue — reconnexion en cours… (dernières lignes reçues affichées)', false);
+                    setTimeout(connecter, delai);
+                    delai = Math.min(delai * 2, 10000);
+                };
+            };
+            afficher();
+            connecter();
+        })();
+    </script>
+</body>
+</html>

@@ -14,6 +14,7 @@
     <script src="./libs/jspdf.umd.min.js"></script>
     <script src="./libs/jspdf.plugin.autotable.min.js"></script>
     <script src="./libs/xlsx.full.min.js"></script>
+    <script src="./extrait-partenaire.js"></script>
     <script>
         // Contournement d'un bug connu Electron/Chromium sur Windows : après la
         // fermeture d'une boîte de dialogue native bloquante (alert/confirm), la
@@ -640,18 +641,8 @@
             } = donnees;
             const [currentSecretaire, setCurrentSecretaire] = useState(''); // Secrétaire mémorisé pour ce PC
             const [showSecretaireModal, setShowSecretaireModal] = useState(false); // Modal changement secrétaire
-            const [categories] = useState([
-                { id: 'secours', nom: '🚑 Secours', couleur: 'red' },
-                { id: 'logistique', nom: '📦 Logistique', couleur: 'blue' },
-                { id: 'communication', nom: '💬 Communication', couleur: 'green' },
-                { id: 'equipe', nom: '👔 Équipe', couleur: 'purple' },
-                { id: 'progression', nom: '📍 Progression', couleur: 'indigo' },
-                { id: 'intendance', nom: '🍽️ Intendance', couleur: 'orange' },
-                { id: 'incident', nom: '⚠️ Incident', couleur: 'yellow' },
-                { id: 'administratif', nom: '📋 Administratif', couleur: 'gray' },
-                { id: 'personnel', nom: '👤 Personnel', couleur: 'cyan' },
-                { id: 'autre', nom: '🎯 Autre', couleur: 'pink' }
-            ]);
+            // Catégories de la main courante : liste unique (extrait-partenaire.js)
+            const [categories] = useState(CATEGORIES_MC);
 
             // Données Main Courante
 
@@ -1781,6 +1772,9 @@
                                 {activeTab === 'maincourante' ? (
                                     <MainCouranteTab 
                                         events={events}
+                                        missionInfo={missionInfo}
+                                        clotureInfo={clotureInfo}
+                                        roleConnexion={connexion.role}
                                         actions={actions}
                                         nextEventNumber={nextEventNumber}
                                         secretaires={secretaires}

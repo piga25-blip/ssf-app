@@ -122,6 +122,41 @@ const rangerRecopie = (etat) => {
     return { ...etat, events, nextEventNumber: events.length + 1 };
 };
 
+// ---------- Partage avec les partenaires (PC pompiers…) ----------
+// Une ligne est transmise si sa catégorie est cochée dans le réglage du secours, sauf exception
+// choisie à la saisie : transmission « non » (🔒 jamais) ou « oui » (📤 toujours).
+// Seuls quelques champs sortent : ni secrétaire, ni personne concernée, ni pièce jointe, ni rappel.
+const CATEGORIES_PARTAGEES_DEFAUT = ['secours', 'progression', 'incident', 'logistique'];
+const categoriesPartagees = (etat) => {
+    const p = etat && etat.missionInfo && etat.missionInfo.partagePartenaires;
+    return (p && Array.isArray(p.categories)) ? p.categories : CATEGORIES_PARTAGEES_DEFAUT;
+};
+const ligneTransmise = (etat, e) => !!e && e.transmission !== 'non'
+    && (e.transmission === 'oui' || categoriesPartagees(etat).includes(e.categorie || 'autre'));
+const extraitPartenaire = (etat) => {
+    const nomsPP = {};
+    (etat.pointsPhone || []).forEach(pp => { if (pp && pp.lettre) nomsPP[pp.lettre] = pp.nom || ''; });
+    const mi = etat.missionInfo || {};
+    return {
+        typeSecours: mi.typeSecours || 'secours',
+        nomCavite: mi.nomCavite || '',
+        commune: mi.commune || '',
+        cloture: etat.clotureInfo ? etat.clotureInfo.dateHeure || '' : '',
+        categories: categoriesPartagees(etat),
+        lignes: (etat.events || []).filter(e => ligneTransmise(etat, e)).map(e => ({
+            id: e.id,
+            numero: e.numero || '',
+            dateHeure: e.dateHeure || '',
+            isoTimestamp: e.isoTimestamp || '',
+            categorie: e.categorie || 'autre',
+            important: !!e.messageImportant,
+            evenement: e.evenement || '',
+            pointPhone: e.pointPhone ? (e.pointPhone + (nomsPP[e.pointPhone] ? ' — ' + nomsPP[e.pointPhone] : '')) : '',
+            equipe: e.equipe || '',
+        })),
+    };
+};
+
 // Index du créneau de 15 min du planning correspondant à un horodatage (heure locale)
 const indexCreneau = (etat, iso) => {
     const d = new Date(iso);
@@ -751,7 +786,15 @@ const ACTIONS_DONNEES = {
     // ===== Secours =====
 
     'SECOURS/DEFINIR_INFOS'(etat, { missionInfo }) {
-        return { ...etat, missionInfo };
+        // Le réglage du partage avec les partenaires n'est pas dans la fenêtre des infos : il est gardé
+        const partage = etat.missionInfo && etat.missionInfo.partagePartenaires;
+        return { ...etat, missionInfo: (partage && missionInfo && !missionInfo.partagePartenaires) ? { ...missionInfo, partagePartenaires: partage } : missionInfo };
+    },
+
+    // Catégories de la main courante transmises aux partenaires (PC pompiers…)
+    'SECOURS/REGLER_PARTAGE'(etat, { categories }) {
+        if (!Array.isArray(categories)) refuser('Réglage du partage invalide');
+        return { ...etat, missionInfo: { ...(etat.missionInfo || {}), partagePartenaires: { categories: [...categories] } } };
     },
 
     // Mode de la main courante (principale / secondaire et son identifiant)
@@ -856,6 +899,7 @@ const creerActionsDonnees = (dispatch) => {
         reinitialiserDossier: (valeurs) => dispatch({ type: 'DOSSIER/REINITIALISER', valeurs }),
         // Secours
         definirInfosSecours: (missionInfo) => dispatch({ type: 'SECOURS/DEFINIR_INFOS', missionInfo }),
+        reglerPartagePartenaires: (categories) => dispatch({ type: 'SECOURS/REGLER_PARTAGE', categories }),
         configurerMC: (mode, identifiant, recopie = null) => dispatch({ type: 'SECOURS/CONFIGURER_MC', mode, identifiant, recopie }),
         cloturerSecours: (horodatageCloture, evenement) => dispatch({ type: 'SECOURS/CLOTURER', horodatageCloture, evenement }),
         rouvrirSecours: () => dispatch({ type: 'SECOURS/ROUVRIR' }),

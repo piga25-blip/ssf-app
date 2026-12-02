@@ -201,6 +201,32 @@ let ModeReseauModal = ({ connexion, onClose }) => {
                                 </div>
                             )}
 
+                            {reseau.actif && reseau.codePartenaire && (
+                                <div className="mb-4 border-2 border-red-300 rounded-lg p-4 bg-red-50">
+                                    <p className="font-bold text-red-800 mb-1">🤝 Postes partenaires (PC pompiers, gendarmerie…)</p>
+                                    <p className="text-sm text-gray-700 mb-3">
+                                        Avec ce code, un poste ne voit <strong>que l'extrait de la main courante</strong> : les lignes des catégories
+                                        transmises, sauf celles marquées 🔒 — rien d'autre du secours, et il ne peut rien modifier.
+                                        Réglage des catégories : Main courante → « 🤝 Extrait pour un partenaire ».
+                                    </p>
+                                    <div className="flex items-center justify-between bg-red-800 text-white rounded-lg px-4 py-3 mb-3">
+                                        <span>🤝 Code partenaire : <span className="font-mono text-2xl font-bold tracking-widest">{reseau.codePartenaire}</span></span>
+                                        <button onClick={() => { if (window.confirm('Changer le code partenaire ? Les postes partenaires seront déconnectés et devront saisir le nouveau code.')) connexion.envoyer({ type: 'changerCodePartenaire' }); }}
+                                            className="text-sm bg-red-700 hover:bg-red-600 px-3 py-1 rounded">Changer le code partenaire</button>
+                                    </div>
+                                    {reseau.adresses.map(a => (
+                                        <div key={a.adresse} className="flex items-center justify-between bg-white border border-red-200 rounded-lg px-4 py-3 mb-2 gap-3">
+                                            <div className="min-w-0">
+                                                <span className="font-mono text-lg font-bold text-red-800 break-all">http://{a.adresse}:{reseau.port}/partenaire.html</span>
+                                                <span className="block text-xs text-gray-500">{a.interface} — adresse du partenaire, ou photographier ce code QR « Partenaire »</span>
+                                            </div>
+                                            {a.qrPartenaire && <img alt={'Code QR partenaire http://' + a.adresse + ':' + reseau.port + '/partenaire.html'} title="Code QR Partenaire : à photographier avec l'appareil du partenaire"
+                                                src={'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(a.qrPartenaire)} style={{ width: '112px', height: '112px', flexShrink: 0 }} />}
+                                        </div>
+                                    ))}
+                                </div>
+                            )}
+
                             <label className={`flex items-start gap-3 p-3 rounded-lg mb-4 border cursor-pointer ${reseau.saisieDistante ? 'bg-amber-50 border-amber-300' : 'bg-gray-50 border-gray-200'}`}>
                                 <input type="checkbox" className="w-5 h-5 mt-1" checked={!!reseau.saisieDistante}
                                     onChange={(e) => connexion.envoyer({ type: 'saisieDistante', actif: e.target.checked })} />
@@ -221,11 +247,11 @@ let ModeReseauModal = ({ connexion, onClose }) => {
                                         <tbody>
                                             {autres.map((p, i) => (
                                                 <tr key={i} className="border-t"><td className="py-1">✅ {p.nom}</td><td className="font-mono">{p.adresse}</td><td>
-                                                    <select value={p.role} onChange={(e) => connexion.envoyer({ type: 'roleDuPoste', idPoste: p.idPoste, role: e.target.value })}
+                                                    {p.role === 'partenaire' ? <span className="font-semibold text-red-700" title="Connecté avec le code partenaire : extrait de la main courante seulement">🤝 Partenaire</span> : <select value={p.role} onChange={(e) => connexion.envoyer({ type: 'roleDuPoste', idPoste: p.idPoste, role: e.target.value })}
                                                         className="border rounded px-1 py-0.5 text-sm" title="Rôle de ce poste">
                                                         <option value="saisie">✍️ Saisie</option>
                                                         <option value="consultation">👁 Consultation</option>
-                                                    </select>
+                                                    </select>}
                                                 </td><td>{heure(p.depuis)}</td></tr>
                                             ))}
                                         </tbody>

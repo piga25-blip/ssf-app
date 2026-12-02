@@ -336,6 +336,11 @@ const base = () => {
     verifier('Secours : clôture', e.clotureInfo.isoTimestamp === iso(12) && /14\/03\/2026/.test(e.clotureInfo.dateHeure) && e.events.length === 1);
     e = appliquer(e, { type: 'SECOURS/ROUVRIR' });
     verifier('Secours : réouverture', e.clotureInfo === null);
+    // Partage avec les partenaires : réglage des catégories, gardé quand les infos du secours changent
+    e = appliquer(e, { type: 'SECOURS/REGLER_PARTAGE', categories: ['intendance', 'secours'] });
+    verifier('Secours : réglage du partage avec les partenaires', JSON.stringify(e.missionInfo.partagePartenaires) === '{"categories":["intendance","secours"]}' && e.missionInfo.nomCavite === 'Test');
+    e = appliquer(e, { type: 'SECOURS/DEFINIR_INFOS', missionInfo: { typeSecours: 'exercice', nomCavite: 'Test 2', commune: 'Ici', delaiAlerteOccupation: 360 } });
+    verifier('Secours : réglage du partage gardé quand les infos changent', e.missionInfo.nomCavite === 'Test 2' && e.missionInfo.partagePartenaires.categories.length === 2);
     let erreur2 = null;
     try { reducteurDonnees(e, { type: 'ACTION/INEXISTANTE' }); } catch (x) { erreur2 = x.message; }
     verifier('Action inconnue refusée', /Action inconnue/.test(erreur2 || ''));

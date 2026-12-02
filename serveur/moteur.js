@@ -22,7 +22,7 @@ const chargerDonneesJS = (racineApp) => {
         const getTotalSlots = (totalDays, startHour = 0) => Math.max(SLOTS_PER_HOUR, totalDays * SLOTS_PER_DAY - (startHour || 0) * SLOTS_PER_HOUR);
     `, contexte);
     vm.runInContext(fs.readFileSync(path.join(racineApp, 'donnees.js'), 'utf8'), contexte, { filename: 'donnees.js' });
-    return vm.runInContext('({ reducteurDonnees, etatInitialDonnees, CLES_DONNEES, idsUniques, ACTIONS_SAISIE_DISTANTE, indexCreneau, dateHeureFr })', contexte);
+    return vm.runInContext('({ reducteurDonnees, etatInitialDonnees, CLES_DONNEES, idsUniques, ACTIONS_SAISIE_DISTANTE, indexCreneau, dateHeureFr, extraitPartenaire })', contexte);
 };
 
 // Secours sans aucune donnée saisie (rien à enregistrer)
@@ -30,7 +30,7 @@ const estVide = (d) => !(d.masterSauveteursList || []).length && !(d.events || [
     && !Object.keys(d.planning || {}).length && !(d.missionInfo && d.missionInfo.nomCavite) && !d.clotureInfo && !d.mcConfigured;
 
 const creerMoteur = ({ racineApp, racineDonnees, delaiEcritureMs = 300, intervalleSauvegardeMs = 30 * 60 * 1000 }) => {
-    const { reducteurDonnees, etatInitialDonnees, CLES_DONNEES, idsUniques, ACTIONS_SAISIE_DISTANTE, indexCreneau, dateHeureFr } = chargerDonneesJS(racineApp);
+    const { reducteurDonnees, etatInitialDonnees, CLES_DONNEES, idsUniques, ACTIONS_SAISIE_DISTANTE, indexCreneau, dateHeureFr, extraitPartenaire } = chargerDonneesJS(racineApp);
     const stockage = creerStockage(racineDonnees);
     let actif = null;            // { rescueId, version, donnees }
     let partiesAEcrire = new Set();
@@ -153,6 +153,12 @@ const creerMoteur = ({ racineApp, racineDonnees, delaiEcritureMs = 300, interval
         supprimer(rescueId) {
             if (actif && actif.rescueId === rescueId) { clearTimeout(minuterieEcriture); minuterieEcriture = null; partiesAEcrire = new Set(); actif = null; }
             stockage.supprimer(rescueId);
+        },
+
+        // Extrait de la main courante pour les postes partenaires (PC pompiers…) : seules les lignes
+        // transmises, avec quelques champs (voir extraitPartenaire dans donnees.js) ; null sans secours ouvert
+        extraitPartenaire() {
+            return actif ? { rescueId: actif.rescueId, ...extraitPartenaire(actif.donnees) } : null;
         },
 
         // Outils pour la reprise des données des versions précédentes (serveur/migration.js)
