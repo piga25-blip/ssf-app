@@ -22,16 +22,20 @@ const chargerDonneesJS = (racineApp) => {
         const getTotalSlots = (totalDays, startHour = 0) => Math.max(SLOTS_PER_HOUR, totalDays * SLOTS_PER_DAY - (startHour || 0) * SLOTS_PER_HOUR);
     `, contexte);
     vm.runInContext(fs.readFileSync(path.join(racineApp, 'donnees.js'), 'utf8'), contexte, { filename: 'donnees.js' });
-    return vm.runInContext('({ reducteurDonnees, etatInitialDonnees, CLES_DONNEES, idsUniques, ACTIONS_SAISIE_DISTANTE, indexCreneau, dateHeureFr })', contexte);
+    return vm.runInContext('({ reducteurDonnees, etatInitialDonnees, CLES_DONNEES, idsUniques, ACTIONS_SAISIE_DISTANTE, indexCreneau, dateHeureFr, extraitPartenaire, actionBloqueeParCloture, MESSAGE_SECOURS_CLOTURE })', contexte);
 };
+
+// Taille maximale d'une image de topo (le canal accepte 20 Mo, base64 compris)
+const TAILLE_MAX_TOPO = 12 * 1024 * 1024;
 
 // Secours sans aucune donnée saisie (rien à enregistrer)
 const estVide = (d) => !(d.masterSauveteursList || []).length && !(d.events || []).length && !(d.teams || []).length
     && !Object.keys(d.planning || {}).length && !(d.missionInfo && d.missionInfo.nomCavite) && !d.clotureInfo && !d.mcConfigured;
 
 const creerMoteur = ({ racineApp, racineDonnees, delaiEcritureMs = 300, intervalleSauvegardeMs = 30 * 60 * 1000 }) => {
-    const { reducteurDonnees, etatInitialDonnees, CLES_DONNEES, idsUniques, ACTIONS_SAISIE_DISTANTE, indexCreneau, dateHeureFr } = chargerDonneesJS(racineApp);
+    const { reducteurDonnees, etatInitialDonnees, CLES_DONNEES, idsUniques, ACTIONS_SAISIE_DISTANTE, indexCreneau, dateHeureFr, extraitPartenaire, actionBloqueeParCloture, MESSAGE_SECOURS_CLOTURE } = chargerDonneesJS(racineApp);
     const stockage = creerStockage(racineDonnees);
+    const dossierTopos = path.join(racineDonnees, 'topos');
     let actif = null;            // { rescueId, version, donnees }
     let partiesAEcrire = new Set();
     let minuterieEcriture = null;
@@ -122,6 +126,7 @@ const creerMoteur = ({ racineApp, racineDonnees, delaiEcritureMs = 300, interval
         // Applique une action nommée : journal d'abord, puis état, puis écriture (différée) des parties modifiées
         appliquer(action, origine = '') {
             if (!actif) throw new Error('Aucun secours ouvert');
+            if (actionBloqueeParCloture(actif.donnees, action)) throw new Error(MESSAGE_SECOURS_CLOTURE);
             const nouveau = reducteurDonnees(actif.donnees, action);   // erreur → action refusée, rien n'est écrit
             if (!actif.surDisque) { stockage.creer(actif.rescueId, actif.donnees); actif.surDisque = true; }
             const version = actif.version + 1;
@@ -144,6 +149,33 @@ const creerMoteur = ({ racineApp, racineDonnees, delaiEcritureMs = 300, interval
             if (actif && actif.rescueId === ancien) actif = { ...actif, rescueId: nouveau };
         },
 
+        // Au lancement, l'application démarre sur un dossier vide : si le dossier de démarrage
+        // (« secours-courant ») contient des données, il est rangé sous un nom à lui
+        // (« EXERCICE - Cavité - jj-mm-aaaa »), retrouvable dans « Rouvrir un dossier ». Rien n'est perdu.
+        // Renvoie le nouveau nom, ou null s'il n'y avait rien à ranger.
+        rangerDossierDemarrage(idDemarrage) {
+            if (actif && actif.rescueId === idDemarrage) return null;
+            if (!stockage.existe(idDemarrage)) return null;
+            const charge = stockage.charger(idDemarrage, reducteurDonnees);
+            if (!charge) return null;
+            const d = charge.donnees, info = d.missionInfo || {};
+            // Rien de saisi (au plus le réglage de la main courante, fait à l'ouverture) : pas de dossier « Sans nom »
+            const saisi = (d.masterSauveteursList || []).length || (d.events || []).length || (d.teams || []).length
+                || Object.keys(d.planning || {}).length || String(info.nomCavite || '').trim() || d.clotureInfo;
+            if (!saisi) { stockage.supprimer(idDemarrage); return null; }
+            // Date du dossier : sa première ligne de main courante, sinon sa dernière modification
+            const premiere = (d.events || []).map(e => e && e.isoTimestamp).filter(Boolean).sort()[0];
+            const meta = stockage.lireMeta(idDemarrage) || {};
+            const quand = new Date(premiere || meta.majLe || Date.now());
+            const jour = isNaN(quand) ? new Date() : quand;
+            const date = String(jour.getDate()).padStart(2, '0') + '-' + String(jour.getMonth() + 1).padStart(2, '0') + '-' + jour.getFullYear();
+            const base = `${info.typeSecours === 'exercice' ? 'EXERCICE' : 'SECOURS'} - ${String(info.nomCavite || '').trim() || 'Sans nom'} - ${date}`;
+            let nom = base;
+            for (let n = 2; stockage.existe(nom) || fs.existsSync(path.join(stockage.racine, stockage.nomDossier(nom))); n++) nom = `${base} (${n})`;
+            stockage.renommer(idDemarrage, nom);
+            return nom;
+        },
+
         // Maintenance : suppression de tous les secours enregistrés
         toutSupprimer() {
             stockage.lister().forEach(d => this.supprimer(d.rescueId));
@@ -153,6 +185,33 @@ const creerMoteur = ({ racineApp, racineDonnees, delaiEcritureMs = 300, interval
         supprimer(rescueId) {
             if (actif && actif.rescueId === rescueId) { clearTimeout(minuterieEcriture); minuterieEcriture = null; partiesAEcrire = new Set(); actif = null; }
             stockage.supprimer(rescueId);
+        },
+
+        // Topo envoyée par le poste principal : image PNG ou JPG (base64) enregistrée dans <données>/topos/
+        // sous un nom au hasard, puis action TOPOS/AJOUTER. Renvoie { action, version }.
+        ajouterTopo({ nom, donnees, largeur, hauteur }, origine = '') {
+            if (!actif) throw new Error('Aucun secours ouvert');
+            if (actionBloqueeParCloture(actif.donnees, { type: 'TOPOS/AJOUTER' })) throw new Error(MESSAGE_SECOURS_CLOTURE);
+            const octets = Buffer.from(String(donnees || ''), 'base64');
+            if (octets.length === 0) throw new Error('Topo : image vide');
+            if (octets.length > TAILLE_MAX_TOPO) throw new Error(`Topo trop lourde (${Math.round(octets.length / 1048576)} Mo, ${TAILLE_MAX_TOPO / 1048576} Mo au plus)`);
+            const png = octets.slice(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]));
+            const jpg = octets[0] === 0xff && octets[1] === 0xd8 && octets[2] === 0xff;
+            if (!png && !jpg) throw new Error('Topo : seules les images PNG et JPG sont acceptées');
+            const id = require('crypto').randomBytes(12).toString('hex');
+            const fichier = `${id}.${png ? 'png' : 'jpg'}`;
+            fs.mkdirSync(dossierTopos, { recursive: true });
+            const chemin = path.join(dossierTopos, fichier);
+            fs.writeFileSync(chemin, octets);
+            const action = { type: 'TOPOS/AJOUTER', topo: { id, nom: String(nom || '').slice(0, 80), fichier, largeur: Number(largeur), hauteur: Number(hauteur) } };
+            try { return { action, version: this.appliquer(action, origine) }; }
+            catch (e) { fs.rmSync(chemin, { force: true }); throw e; }
+        },
+
+        // Extrait de la main courante pour les postes partenaires (PC pompiers…) : seules les lignes
+        // transmises, avec quelques champs (voir extraitPartenaire dans donnees.js) ; null sans secours ouvert
+        extraitPartenaire() {
+            return actif ? { rescueId: actif.rescueId, ...extraitPartenaire(actif.donnees) } : null;
         },
 
         // Outils pour la reprise des données des versions précédentes (serveur/migration.js)

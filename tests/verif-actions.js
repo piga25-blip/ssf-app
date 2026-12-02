@@ -336,6 +336,32 @@ const base = () => {
     verifier('Secours : clôture', e.clotureInfo.isoTimestamp === iso(12) && /14\/03\/2026/.test(e.clotureInfo.dateHeure) && e.events.length === 1);
     e = appliquer(e, { type: 'SECOURS/ROUVRIR' });
     verifier('Secours : réouverture', e.clotureInfo === null);
+    // Partage avec les partenaires : réglage des catégories, gardé quand les infos du secours changent
+    // Topographies : ajout, placement d'un point phone, suivi du renommage du point phone, retrait
+    e = appliquer(e, { type: 'POINTS_PHONE/AJOUTER', lettre: 'T', nom: 'Puits', typePP: 'souterre', ordreSaisi: '' });
+    const topoTest = { id: 'a1b2c3d4e5f6a7b8c9d0e1f2', nom: 'Plan', fichier: 'a1b2c3d4e5f6a7b8c9d0e1f2.png', largeur: 600, hauteur: 800 };
+    e = appliquer(e, { type: 'TOPOS/AJOUTER', topo: topoTest });
+    verifier('Topo : ajout', e.topos.length === 1 && e.topos[0].nom === 'Plan' && JSON.stringify(e.topos[0].positions) === '{}');
+    let erreurTopo = null;
+    try { reducteurDonnees(e, { type: 'TOPOS/AJOUTER', topo: { ...topoTest, id: 'x', fichier: '../main.js' } }); } catch (x) { erreurTopo = x.message; }
+    verifier('Topo : fichier invalide refusé', /invalide/.test(erreurTopo || ''));
+    e = appliquer(e, { type: 'TOPOS/PLACER_POINT_PHONE', id: topoTest.id, lettre: 'T', x: 0.25, y: 0.5 });
+    verifier('Topo : point phone placé', JSON.stringify(e.topos[0].positions.T) === '{"x":0.25,"y":0.5}');
+    erreurTopo = null;
+    try { reducteurDonnees(e, { type: 'TOPOS/PLACER_POINT_PHONE', id: topoTest.id, lettre: 'T', x: 1.5, y: 0.5 }); } catch (x) { erreurTopo = x.message; }
+    verifier('Topo : position hors de l’image refusée', /hors/.test(erreurTopo || ''));
+    e = appliquer(e, { type: 'POINTS_PHONE/MODIFIER', ancienneLettre: 'T', lettre: 'U', nom: 'Puits', typePP: 'souterre' });
+    verifier('Topo : la position suit le point phone renommé', !!e.topos[0].positions.U && !e.topos[0].positions.T);
+    e = appliquer(e, { type: 'TOPOS/RENOMMER', id: topoTest.id, nom: 'Coupe' });
+    verifier('Topo : renommée', e.topos[0].nom === 'Coupe');
+    e = appliquer(e, { type: 'POINTS_PHONE/SUPPRIMER', lettre: 'U' });
+    verifier('Topo : position retirée avec le point phone', !e.topos[0].positions.U);
+    e = appliquer(e, { type: 'TOPOS/SUPPRIMER', id: topoTest.id });
+    verifier('Topo : retirée', e.topos.length === 0);
+    e = appliquer(e, { type: 'SECOURS/REGLER_PARTAGE', categories: ['intendance', 'secours'] });
+    verifier('Secours : réglage du partage avec les partenaires', JSON.stringify(e.missionInfo.partagePartenaires) === '{"categories":["intendance","secours"]}' && e.missionInfo.nomCavite === 'Test');
+    e = appliquer(e, { type: 'SECOURS/DEFINIR_INFOS', missionInfo: { typeSecours: 'exercice', nomCavite: 'Test 2', commune: 'Ici', delaiAlerteOccupation: 360 } });
+    verifier('Secours : réglage du partage gardé quand les infos changent', e.missionInfo.nomCavite === 'Test 2' && e.missionInfo.partagePartenaires.categories.length === 2);
     let erreur2 = null;
     try { reducteurDonnees(e, { type: 'ACTION/INEXISTANTE' }); } catch (x) { erreur2 = x.message; }
     verifier('Action inconnue refusée', /Action inconnue/.test(erreur2 || ''));

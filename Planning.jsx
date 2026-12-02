@@ -2,7 +2,7 @@
 // ============================================
 let PlanningTab = ({
     masterSauveteursList, activeSauveteurIds, sauveteurPermanentNumbers, planning, 
-    teams, startHour, totalDays, 
+    teams, startHour, totalDays, clotureInfo,
     selectedActivityId, setSelectedActivityId, selectedCells, setSelectedCells,
     lastSelectedCell, setLastSelectedCell, isDragging, setIsDragging,
     isFilling, setIsFilling, fillStartCell, setFillStartCell,
@@ -21,7 +21,7 @@ let PlanningTab = ({
     
     // ReferenceTime pour les calculs de statut (initialisé à 0)
     const [referenceTime, setReferenceTime] = React.useState(function() {
-        var now = new Date();
+        var now = heureDeCalcul(clotureInfo); // secours clôturé : heure de clôture
         var h = now.getHours() + now.getMinutes() / 60;
         var diff = h - startHour;
         return diff < 0 ? diff + 24 : diff;

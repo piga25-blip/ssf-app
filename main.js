@@ -22,6 +22,7 @@ const { installerCorrecteur } = require('./serveur/correcteur');
 const { installerZoom } = require('./serveur/zoom');
 
 let mainWindow;
+let fenetreSecondaire = null; // seconde fenêtre du poste principal (2e écran), voir ouvrirFenetreSecondaire
 let serveurSSF = null; // { serveur, port, hote }
 let moteurSSF = null;  // données des secours (fichiers, journal)
 let canalSSF = null;   // canal temps réel avec les postes
@@ -51,6 +52,8 @@ function createWindow() {
   installerZoom(mainWindow);
   mainWindow.loadURL(`http://localhost:${serveurSSF.port}/index.html`);
   mainWindow.setMenuBarVisibility(false);
+  // La fenêtre du 2e écran se ferme avec la fenêtre principale
+  mainWindow.on('closed', () => { if (fenetreSecondaire && !fenetreSecondaire.isDestroyed()) fenetreSecondaire.close(); });
 }
 
 app.whenReady().then(async () => {
@@ -58,15 +61,24 @@ app.whenReady().then(async () => {
   const port = process.env.SSF_PORT !== undefined ? parseInt(process.env.SSF_PORT, 10) : 8080;
   // Mode réseau (réglage conservé) : désactivé par défaut → ce poste seulement
   const fichierReglages = path.join(app.getPath('userData'), 'reglages-serveur.json');
-  let reglages = { modeReseau: false, saisieDistante: false, codeSession: null, rolesPostes: {} };
+  let reglages = { modeReseau: false, saisieDistante: false, codeSession: null, codePartenaire: null, rolesPostes: {} };
   const enregistrerReglages = () => fs.writeFileSync(fichierReglages, JSON.stringify(reglages, null, 1));
   const nouveauCode = () => String(crypto.randomInt(0, 1000000)).padStart(6, '0');
   try { reglages = { ...reglages, ...JSON.parse(fs.readFileSync(fichierReglages, 'utf8')) }; } catch (e) { /* premier lancement */ }
-  if (reglages.modeReseau && !reglages.codeSession) { reglages.codeSession = nouveauCode(); enregistrerReglages(); }
+  // Code des postes partenaires (PC pompiers…) : toujours différent du code de session
+  const nouveauCodePartenaire = () => { let c; do { c = nouveauCode(); } while (c === reglages.codeSession); return c; };
+  const completerCodes = () => {
+    let change = false;
+    if (!reglages.codeSession) { reglages.codeSession = nouveauCode(); change = true; }
+    if (!reglages.codePartenaire || reglages.codePartenaire === reglages.codeSession) { reglages.codePartenaire = nouveauCodePartenaire(); change = true; }
+    return change;
+  };
+  if (reglages.modeReseau && completerCodes()) enregistrerReglages();
   // Interface précompilée (tablettes) ; SSF_SANS_PRECOMPILATION=1 : transformation dans le navigateur
   const precompilation = process.env.SSF_SANS_PRECOMPILATION ? null
     : creerPrecompilation(__dirname, path.join(app.getPath('userData'), 'cache-interface'), { version: app.getVersion() });
-  serveurSSF = await demarrerServeur({ racine: __dirname, port, hote: reglages.modeReseau ? '0.0.0.0' : '127.0.0.1', precompilation });
+  serveurSSF = await demarrerServeur({ racine: __dirname, port, hote: reglages.modeReseau ? '0.0.0.0' : '127.0.0.1', precompilation,
+    dossierTopos: path.join(app.getPath('userData'), 'topos') });
   // Mode réseau actif : ce poste ne doit pas se mettre en veille (les autres postes en dépendent)
   let blocageVeille = null;
   const ajusterVeille = (actif) => {
@@ -93,10 +105,13 @@ app.whenReady().then(async () => {
   if (reglages.modeReseau) verifierPareFeu().then(() => canalSSF && canalSSF.informerPrincipal());
   const reseau = {
     infos: () => ({ actif: serveurSSF.hote === '0.0.0.0', port: serveurSSF.port, saisieDistante: !!reglages.saisieDistante, code: reglages.codeSession,
+      codePartenaire: reglages.codePartenaire,
       // Le code QR contient le code de session : la tablette se connecte sans le saisir
       adresses: adressesReseau().map(a => {
         const p = profils.find(x => x.interface === a.interface);
         return { ...a, qr: codeQR(`http://${a.adresse}:${serveurSSF.port}/?code=${reglages.codeSession || ''}`),
+          // Code QR des postes partenaires : page de l'extrait de la main courante, avec le code partenaire
+          qrPartenaire: codeQR(`http://${a.adresse}:${serveurSSF.port}/partenaire.html?code=${reglages.codePartenaire || ''}`),
           ...(p ? { profil: p.profil, nomReseau: p.nom, bloqueTout: p.bloqueTout } : {}) };
       }),
       profilRefuse,
@@ -106,7 +121,7 @@ app.whenReady().then(async () => {
       if (!actif && canalSSF) canalSSF.deconnecterDistants();
       ajusterVeille(actif);
       reglages.modeReseau = actif;
-      if (actif && !reglages.codeSession) reglages.codeSession = nouveauCode();
+      if (actif) completerCodes();
       enregistrerReglages();
       if (actif && (pareFeu || profilReseau)) {
         await verifierPareFeu();
@@ -138,6 +153,11 @@ app.whenReady().then(async () => {
   // Premier lancement de cette version : reprise des secours rangés dans la mémoire du navigateur
   const rapport = await reprendreMemoireNavigateur({ BrowserWindow, ipcMain, racineDonnees: app.getPath('userData'), moteur: moteurSSF });
   if (rapport) console.log(`Reprise des données : ${rapport.secours.length} secours repris, ${rapport.ignores.length} ignoré(s), ${rapport.erreurs.length} erreur(s)`);
+  // Démarrage sur un dossier vide : le contenu éventuel de « secours-courant » (DEFAULT_RESCUE_ID) est rangé sous son nom
+  try {
+    const range = moteurSSF.rangerDossierDemarrage('secours-courant');
+    if (range) console.log(`Dossier de démarrage rangé sous « ${range} »`);
+  } catch (e) { console.error('Rangement du dossier de démarrage impossible :', e.message); }
   canalSSF = creerCanal({ serveurHttp: serveurSSF.serveur, moteur: moteurSSF, jetonPrincipal: JETON_PRINCIPAL,
     versionApp: app.getVersion(), reseau, journalConsole: (m) => console.log(m),
     // Saisie de la main courante et des points phones sur les autres postes (réglage conservé)
@@ -148,9 +168,11 @@ app.whenReady().then(async () => {
     // Code de session et rôle de chaque poste (réglages conservés)
     session: {
       code: () => reglages.codeSession,
-      changerCode: () => { reglages.codeSession = nouveauCode(); reglages.rolesPostes = {}; enregistrerReglages(); },
+      changerCode: () => { do { reglages.codeSession = nouveauCode(); } while (reglages.codeSession === reglages.codePartenaire); reglages.rolesPostes = {}; enregistrerReglages(); },
       roleDe: (idPoste) => reglages.rolesPostes[idPoste],
       definirRole: (idPoste, role) => { reglages.rolesPostes[idPoste] = role; enregistrerReglages(); },
+      codePartenaire: () => reglages.codePartenaire,
+      changerCodePartenaire: () => { reglages.codePartenaire = nouveauCodePartenaire(); enregistrerReglages(); },
     } });
   console.log(`Serveur SSF : http://localhost:${serveurSSF.port}`);
   createWindow();
@@ -260,9 +282,45 @@ ipcMain.on('dictionnaire-ajouter', (event, noms) => {
   correcteurSSF.ajouterNoms(noms.filter(n => typeof n === 'string').slice(0, 5000));
 });
 
-// Jeton du poste principal, pour preload.js (uniquement la fenêtre de ce poste)
+// Jeton du poste principal, pour preload.js (uniquement les fenêtres de ce poste)
 ipcMain.on('get-jeton-sync', (event) => {
-  event.returnValue = (mainWindow && event.sender === mainWindow.webContents) ? JETON_PRINCIPAL : null;
+  const fenetreDuPoste = (mainWindow && event.sender === mainWindow.webContents)
+    || (fenetreSecondaire && !fenetreSecondaire.isDestroyed() && event.sender === fenetreSecondaire.webContents);
+  event.returnValue = fenetreDuPoste ? JETON_PRINCIPAL : null;
+});
+
+// Seconde fenêtre du poste principal (deux écrans, demande du 02/12/2026) : un ou plusieurs onglets
+// sur l'autre écran (ex. la topo). Elle suit le secours ouvert dans la fenêtre principale
+// (index.html?fenetre=2, voir FENETRE_SECONDAIRE dans hooks/useConnexion.js). Déjà ouverte :
+// l'onglet demandé y est affiché.
+function ouvrirFenetreSecondaire(onglet) {
+  if (fenetreSecondaire && !fenetreSecondaire.isDestroyed()) {
+    fenetreSecondaire.webContents.send('afficher-onglet', onglet);
+    if (fenetreSecondaire.isMinimized()) fenetreSecondaire.restore();
+    fenetreSecondaire.show(); fenetreSecondaire.focus();
+    return;
+  }
+  const { screen } = require('electron');
+  const ecranPrincipal = screen.getDisplayMatching(mainWindow.getBounds());
+  const autreEcran = screen.getAllDisplays().find(d => d.id !== ecranPrincipal.id);
+  const zone = (autreEcran || ecranPrincipal).workArea;
+  fenetreSecondaire = new BrowserWindow({
+    x: zone.x + (autreEcran ? 0 : 80), y: zone.y + (autreEcran ? 0 : 60),
+    width: autreEcran ? zone.width : Math.min(1300, zone.width - 80), height: autreEcran ? zone.height : Math.min(850, zone.height - 60),
+    minWidth: 800, minHeight: 500,
+    webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false },
+    title: 'Application SSF — 2e écran',
+  });
+  if (autreEcran) fenetreSecondaire.maximize();
+  installerCorrecteur(fenetreSecondaire, { Menu });
+  installerZoom(fenetreSecondaire);
+  fenetreSecondaire.setMenuBarVisibility(false);
+  fenetreSecondaire.loadURL(`http://localhost:${serveurSSF.port}/index.html?fenetre=2&onglet=${encodeURIComponent(onglet)}`);
+  fenetreSecondaire.on('closed', () => { fenetreSecondaire = null; });
+}
+ipcMain.on('ouvrir-fenetre-secondaire', (event, onglet) => {
+  if (!mainWindow || event.sender !== mainWindow.webContents) return;
+  ouvrirFenetreSecondaire(/^[a-z]{2,20}$/.test(String(onglet)) ? String(onglet) : 'topo');
 });
 
 // Version synchrone pour preload.js (disponible avant le chargement de la page)

@@ -11,19 +11,8 @@ const RechercheMainCouranteModal = ({ events, onClose }) => {
 
     const now = new Date();
 
-    // Liste des catégories disponibles
-    const availableCategories = [
-        { id: 'secours', nom: '🚑 Secours', couleur: 'red' },
-        { id: 'logistique', nom: '📦 Logistique', couleur: 'blue' },
-        { id: 'communication', nom: '💬 Communication', couleur: 'green' },
-        { id: 'equipe', nom: '👔 Équipe', couleur: 'purple' },
-        { id: 'progression', nom: '📍 Progression', couleur: 'indigo' },
-        { id: 'intendance', nom: '🍽️ Intendance', couleur: 'orange' },
-        { id: 'incident', nom: '⚠️ Incident', couleur: 'yellow' },
-        { id: 'administratif', nom: '📋 Administratif', couleur: 'gray' },
-        { id: 'personnel', nom: '👤 Personnel', couleur: 'cyan' },
-        { id: 'autre', nom: '🎯 Autre', couleur: 'pink' }
-    ];
+    // Liste des catégories disponibles (liste unique : extrait-partenaire.js)
+    const availableCategories = CATEGORIES_MC;
 
     const getAlertStatus = (event) => {
         if (!event.dateRappel) return null;
@@ -398,6 +387,7 @@ const LIBELLES_CHAMPS = {
     dateRappel: 'Date de rappel', heureRappel: 'Heure de rappel', expediteur: 'Message venant de',
     destinataire: 'Message à destination de', pointPhone: 'Point phone', personneConcernee: 'Personne concernée',
     equipe: 'Équipe', departDuPC: 'Départ PC', lieuDepart: 'Lieu de départ', sensEntree: 'Sens', fichier: 'Pièce jointe',
+    transmission: 'Transmission aux partenaires',
 };
 const valeurLisible = (v) => v === null || v === undefined || v === '' ? '(vide)' : v === true ? 'oui' : v === false ? 'non'
     : (typeof v === 'object' ? (v.nom || JSON.stringify(v)) : String(v));
@@ -435,10 +425,87 @@ let HistoriqueCorrections = ({ event }) => {
 };
 
 // ============================================
+// PARTAGE AVEC LES PARTENAIRES (PC pompiers…)
+// ============================================
+// Réglage des catégories transmises (poste principal) et impression de l'extrait. Les mêmes lignes
+// partent en direct vers les postes partenaires du réseau (code partenaire, fenêtre « 🌐 Mode réseau »).
+const PartagePartenairesModal = ({ events, pointsPhone, missionInfo, clotureInfo, actions, peutRegler, onClose }) => {
+    const etat = { events, pointsPhone, missionInfo, clotureInfo };
+    const cochees = categoriesPartagees(etat);
+    const extrait = extraitPartenaire(etat);
+    const [destinataire, setDestinataire] = React.useState(() => { try { return localStorage.getItem('ssf_destinataire_partenaire') || ''; } catch (e) { return ''; } });
+    const nbExclues = (events || []).filter(e => e && e.transmission === 'non' && cochees.includes(e.categorie || 'autre')).length;
+    const nbAjoutees = (events || []).filter(e => e && e.transmission === 'oui' && !cochees.includes(e.categorie || 'autre')).length;
+    const basculer = (id) => {
+        if (!peutRegler) return;
+        const liste = cochees.includes(id) ? cochees.filter(c => c !== id) : [...cochees, id];
+        actions.reglerPartagePartenaires(CATEGORIES_MC.map(c => c.id).filter(c => liste.includes(c)));
+    };
+    const imprimer = () => {
+        try { localStorage.setItem('ssf_destinataire_partenaire', destinataire); } catch (e) { /* rien */ }
+        const fenetre = window.open('', '_blank');
+        if (!fenetre) { alert('⚠️ La fenêtre d\'impression n\'a pas pu s\'ouvrir.'); return; }
+        fenetre.document.write(htmlExtraitPartenaire(extrait, { destinataire: destinataire.trim(), boutonImprimer: true }));
+        fenetre.document.close();
+    };
+    return (
+        <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50" onClick={onClose}>
+            <div className="bg-white rounded-lg shadow-xl max-w-2xl w-full mx-4 max-h-[90vh] overflow-y-auto" onClick={(e) => e.stopPropagation()}>
+                <div className="bg-red-700 text-white px-6 py-4 rounded-t-lg flex justify-between items-center">
+                    <h2 className="text-xl font-bold">🤝 Extrait pour un partenaire</h2>
+                    <button onClick={onClose} className="text-2xl leading-none hover:text-gray-200" title="Fermer">×</button>
+                </div>
+                <div className="p-6 space-y-4">
+                    <p className="text-sm text-gray-700">
+                        Les lignes des catégories cochées sont transmises aux partenaires (PC pompiers, gendarmerie…),
+                        sauf celles marquées <strong>🔒 Ne pas transmettre</strong> ; une ligne marquée <strong>📤 Transmettre</strong> l'est
+                        quelle que soit sa catégorie. Ni le secrétaire, ni la personne concernée, ni les pièces jointes ne sont transmis.
+                    </p>
+                    <div>
+                        <div className="font-semibold mb-2">Catégories transmises</div>
+                        {!peutRegler && <p className="text-xs text-amber-700 mb-2">Réglage réservé au poste principal.</p>}
+                        <div className="grid grid-cols-2 gap-2">
+                            {CATEGORIES_MC.map(c => {
+                                const n = (events || []).filter(e => e && (e.categorie || 'autre') === c.id).length;
+                                return (
+                                    <label key={c.id} className={`flex items-center gap-2 p-2 rounded border ${cochees.includes(c.id) ? 'bg-red-50 border-red-300' : 'bg-gray-50 border-gray-200'} ${peutRegler ? 'cursor-pointer' : 'opacity-70'}`}>
+                                        <input type="checkbox" className="w-4 h-4" checked={cochees.includes(c.id)} disabled={!peutRegler} onChange={() => basculer(c.id)} />
+                                        <span className="text-sm">{c.nom}</span>
+                                        <span className="ml-auto text-xs text-gray-500">{n} ligne{n > 1 ? 's' : ''}</span>
+                                    </label>
+                                );
+                            })}
+                        </div>
+                    </div>
+                    <div className="bg-gray-100 rounded p-3 text-sm">
+                        <strong>{extrait.lignes.length}</strong> ligne{extrait.lignes.length > 1 ? 's' : ''} transmise{extrait.lignes.length > 1 ? 's' : ''} sur {(events || []).length}
+                        {nbExclues > 0 && <span> — dont {nbExclues} 🔒 retenue{nbExclues > 1 ? 's' : ''}</span>}
+                        {nbAjoutees > 0 && <span> — dont {nbAjoutees} 📤 ajoutée{nbAjoutees > 1 ? 's' : ''}</span>}
+                    </div>
+                    <div className="border-t pt-4">
+                        <label className="block font-semibold mb-1">Document à remettre ou envoyer</label>
+                        <div className="flex gap-2">
+                            <input value={destinataire} onChange={(e) => setDestinataire(e.target.value)} placeholder="Transmis à : ex. PC pompiers"
+                                className="flex-1 px-3 py-2 border rounded" />
+                            <button onClick={imprimer} className="bg-red-700 text-white px-4 py-2 rounded font-semibold hover:bg-red-800">🖨️ Imprimer l'extrait</button>
+                        </div>
+                        <p className="text-xs text-gray-500 mt-1">Pour un PDF : choisir « Enregistrer au format PDF » (ou « Microsoft Print to PDF ») comme imprimante.</p>
+                    </div>
+                    <p className="text-xs text-gray-600 border-t pt-3">
+                        🌐 En mode réseau, les postes partenaires reçoivent ces mêmes lignes en direct, sans rien d'autre du secours :
+                        code partenaire et code QR « Partenaire » dans la fenêtre « 🌐 Mode réseau ».
+                    </p>
+                </div>
+            </div>
+        </div>
+    );
+};
+
+// ============================================
 // COMPOSANT MAIN COURANTE
 // ============================================
 let MainCouranteTab = ({
-    events, nextEventNumber, actions,
+    events, nextEventNumber, actions, missionInfo, clotureInfo, roleConnexion,
     secretaires, sauveteursSurSiteNoms, teams, sauveteursSurSite,
     showSearchModal, setShowSearchModal, mcMode, mcIdentifiant, mcRecopie,
     pointsPhone, masterSauveteursList, categories,
@@ -475,6 +542,7 @@ let MainCouranteTab = ({
     });
     const [recopieHeure, setRecopieHeure] = useState('');
     const [infoRecopie, setInfoRecopie] = useState('');
+    const [showPartage, setShowPartage] = useState(false); // fenêtre « 🤝 Extrait pour un partenaire »
     const refHeureRecopie = React.useRef(null);
     const horaireRecopie = (date, heure) => {
         if (!date || !heure) return null;
@@ -718,7 +786,7 @@ let MainCouranteTab = ({
         if (event.fait) return 'done';
 
         const rappelDateTime = new Date(event.dateRappel + 'T' + event.heureRappel);
-        const diffMs = rappelDateTime - currentTime;
+        const diffMs = rappelDateTime - (clotureInfo ? heureDeCalcul(clotureInfo) : currentTime); // clôturé : arrêté à la clôture
         const diffMinutes = diffMs / (1000 * 60);
 
         if (diffMinutes < 0) return 'passed'; // Dépassée
@@ -762,6 +830,7 @@ let MainCouranteTab = ({
             departDuPC: event.departDuPC || false,
             lieuDepart: event.lieuDepart || 'souterre',
             sensEntree: event.sensEntree !== undefined ? event.sensEntree : null,
+            transmission: event.transmission || '',
             ...(event.recopie ? (() => {
                 const d = new Date(event.isoTimestamp);
                 const p = (n) => String(n).padStart(2, '0');
@@ -809,7 +878,9 @@ let MainCouranteTab = ({
                     departDuPC: editFormData.departDuPC,
                     // « Sous-terre » est la valeur par défaut d'une ligne sans lieu de départ : ce n'est pas une correction
                     lieuDepart: (!editingEvent.lieuDepart && editFormData.lieuDepart === 'souterre') ? editingEvent.lieuDepart : editFormData.lieuDepart,
-                    sensEntree: editFormData.sensEntree
+                    sensEntree: editFormData.sensEntree,
+                    // Exception au partage : enregistrée seulement si elle est choisie (ou retirée)
+                    ...((editFormData.transmission || editingEvent.transmission) ? { transmission: editFormData.transmission || '' } : {})
         }, formData.secretaire || currentSecretaire || '');
         setEditingEvent(null);
         alert('✅ Événement modifié avec succès !');
@@ -1171,6 +1242,8 @@ let MainCouranteTab = ({
             pointPhone: formData.pointPhone,
             personneConcernee: formData.personneConcernee,
             equipe: formData.equipe,
+            // Exception au partage avec les partenaires : 'non' (🔒 jamais) ou 'oui' (📤 toujours)
+            ...(formData.transmission ? { transmission: formData.transmission } : {}),
             numero: NUMERO_AUTO, // attribué à l'application de l'action (préfixe en MC secondaire)
             fait: false
         };
@@ -2329,6 +2402,24 @@ let MainCouranteTab = ({
                         >
                             {categories.map((cat, i) => <option key={i} value={cat.id}>{cat.nom}</option>)}
                         </select>
+                        {/* Exception au partage avec les partenaires (hors de l'ordre de tabulation : la saisie
+                            au clavier reste celle apprise) */}
+                        {(() => {
+                            const partagee = categoriesPartagees({ missionInfo }).includes(formData.categorie || 'autre');
+                            return (
+                                <select
+                                    tabIndex={-1}
+                                    value={formData.transmission || ''}
+                                    onChange={(e) => setFormData({...formData, transmission: e.target.value})}
+                                    title="Transmission de cette ligne aux partenaires (PC pompiers…) : selon la catégorie, ou exception"
+                                    className={`w-full mt-2 px-2 py-1 border rounded text-xs ${formData.transmission === 'non' ? 'bg-gray-200 border-gray-500 font-semibold' : formData.transmission === 'oui' ? 'bg-red-50 border-red-400 font-semibold' : 'bg-white border-gray-300 text-gray-600'}`}
+                                >
+                                    <option value="">🤝 Partenaires : {partagee ? 'transmise (catégorie)' : 'non transmise (catégorie)'}</option>
+                                    <option value="non">🔒 Ne pas transmettre</option>
+                                    <option value="oui">📤 Transmettre</option>
+                                </select>
+                            );
+                        })()}
                     </div>
                     <div className="col-span-9">
                         <label className="block text-sm font-semibold mb-2">Événement</label>
@@ -2383,6 +2474,13 @@ let MainCouranteTab = ({
                             title="Imprimer la main courante"
                         >
                             🖨️ Imprimer main courante
+                        </button>
+                        <button
+                            onClick={() => setShowPartage(true)}
+                            className="bg-red-700 text-white px-4 py-3 rounded-lg hover:bg-red-800 font-semibold flex items-center gap-2"
+                            title="Lignes transmises aux partenaires (PC pompiers…) : réglage et document"
+                        >
+                            🤝 Extrait pour un partenaire
                         </button>
                         <span>Prochain numéro : <strong className="text-blue-600 text-xl">{nextEventNumber}</strong></span>
                     </div>
@@ -2503,6 +2601,10 @@ let MainCouranteTab = ({
             })()}
 
             {/* Modal d'édition d'événement */}
+            {showPartage && (
+                <PartagePartenairesModal events={events} pointsPhone={pointsPhone} missionInfo={missionInfo} clotureInfo={clotureInfo}
+                    actions={actions} peutRegler={roleConnexion === 'principal'} onClose={() => setShowPartage(false)} />
+            )}
             {editingEvent && (
                 <ModalErrorBoundary onClose={handleCancelEdit}>
                 <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4 modal-overlay">
@@ -2547,6 +2649,19 @@ let MainCouranteTab = ({
                                         {categories.map(cat => (
                                             <option key={cat.id} value={cat.id}>{cat.nom}</option>
                                         ))}
+                                    </select>
+                                </div>
+
+                                <div>
+                                    <label className="block text-sm font-semibold mb-2">🤝 Transmission aux partenaires</label>
+                                    <select
+                                        value={editFormData.transmission || ''}
+                                        onChange={(e) => setEditFormData({...editFormData, transmission: e.target.value})}
+                                        className="w-full px-4 py-2 border rounded-lg"
+                                    >
+                                        <option value="">Selon la catégorie ({categoriesPartagees({ missionInfo }).includes(editFormData.categorie || 'autre') ? 'transmise' : 'non transmise'})</option>
+                                        <option value="non">🔒 Ne pas transmettre</option>
+                                        <option value="oui">📤 Transmettre</option>
                                     </select>
                                 </div>
 
@@ -2950,6 +3065,12 @@ let MainCouranteTab = ({
                                                 }`}>
                                                     {categories.find(c => c.id === event.categorie)?.nom}
                                                 </span>
+                                            )}
+                                            {event.transmission === 'non' && (
+                                                <span className="block mt-1 text-xs font-semibold text-gray-700" title="Exception : cette ligne n'est jamais transmise aux partenaires">🔒 non transmise</span>
+                                            )}
+                                            {event.transmission === 'oui' && (
+                                                <span className="block mt-1 text-xs font-semibold text-red-700" title="Exception : cette ligne est transmise aux partenaires quelle que soit sa catégorie">📤 transmise</span>
                                             )}
                                         </td>
                                         <td className="px-4 py-3 whitespace-pre-line max-w-md">{event.evenement}<HistoriqueCorrections event={event} /></td>

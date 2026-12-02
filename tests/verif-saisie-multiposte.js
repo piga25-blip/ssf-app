@@ -120,14 +120,14 @@ const ID_SECOURS = /Gouffre Multiposte/;
         await b(postes[0], '+ Ajouter').click();
         await postes[0].waitForTimeout(1000);
         await b(postes[0], /^Fermer$/).last().click();
-        await b(postes[0], 'Clôturer le secours').click();
-        await b(postes[0], 'Heure actuelle').click();
-        await postes[0].waitForTimeout(1000);
-        const tInterdit = await texte(postes[0]);
+        // Identifiant, infos et clôture du secours : rien de tout cela sur un poste de saisie (02/12/2026)
+        const clotureAbsente = (await b(postes[0], 'Clôturer le secours').count()) === 0;
+        const idEnLecture = (await postes[0].locator('input[placeholder="Ex: GouffreA_2025"]').count()) === 0;
+        const modifierAbsent = (await b(postes[0], '✏️ Modifier').count()) === 0;
         s = await secours();
         controler('3. Liste des sauveteurs depuis un poste de saisie : sauveteur ajouté', s.masterSauveteursList.some(x => x.name === 'CHARLIE Carl'));
-        controler('3. Clôture depuis un poste de saisie : refusée avec message, rien d\'enregistré',
-            tInterdit.includes('réservée au poste principal') && !s.clotureInfo && !s.events.some(e => (e.evenement || '').includes('CLÔTURE')));
+        controler('3. Poste de saisie : pas de bouton « Clôturer », ID du secours en lecture seule, pas de « Modifier » les infos',
+            clotureAbsente && idEnLecture && modifierAbsent && !s.clotureInfo);
 
         // ===== 4. Correction depuis un poste de saisie
         const ligneP = postes[0].locator('tr:visible', { hasText: 'Ligne du poste principal' }).first();

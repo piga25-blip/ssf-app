@@ -16,6 +16,7 @@ const TYPES = {
     '.jsx': 'application/javascript; charset=utf-8',
     '.css': 'text/css; charset=utf-8',
     '.png': 'image/png',
+    '.jpg': 'image/jpeg',
     '.ico': 'image/x-icon',
     '.svg': 'image/svg+xml',
     '.json': 'application/json; charset=utf-8',
@@ -45,10 +46,14 @@ const fichierAutorise = (racine, chemin) => {
 // Démarre le serveur. port : port souhaité (0 = au hasard, pour les tests) ; si le port est
 // pris, essaie les suivants. hote : '127.0.0.1' (ce poste seulement) ou '0.0.0.0' (réseau local).
 // precompilation (facultatif, serveur/precompilation.js) : page et scripts servis déjà transformés
-const demarrerServeur = ({ racine, port = 8080, hote = '127.0.0.1', essais = 20, precompilation = null }) => new Promise((resoudre, rejeter) => {
+// Images de topo (onglet 🗺️ Topo) : /topos/<nom au hasard>.png|jpg, lues dans dossierTopos (données)
+const IMAGE_TOPO = /^\/topos\/([a-f0-9]{16,40}\.(png|jpg))$/;
+
+const demarrerServeur = ({ racine, port = 8080, hote = '127.0.0.1', essais = 20, precompilation = null, dossierTopos = null }) => new Promise((resoudre, rejeter) => {
     const serveur = http.createServer((req, res) => {
         if (req.method !== 'GET' && req.method !== 'HEAD') { res.writeHead(405); res.end(); return; }
-        const fichier = fichierAutorise(racine, req.url);
+        const topo = dossierTopos && req.url.split('?')[0].match(IMAGE_TOPO);
+        const fichier = topo ? path.join(dossierTopos, topo[1]) : fichierAutorise(racine, req.url);
         if (!fichier) { res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' }); res.end('Introuvable'); return; }
         // Interface précompilée (sauf « ?babel=1 » : transformation dans le navigateur, comme avant)
         const requete = new URL(req.url, 'http://x').searchParams;
@@ -70,7 +75,7 @@ const demarrerServeur = ({ racine, port = 8080, hote = '127.0.0.1', essais = 20,
             if (err) { res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' }); res.end('Introuvable'); return; }
             res.writeHead(200, {
                 'Content-Type': TYPES[path.extname(fichier).toLowerCase()] || 'application/octet-stream',
-                'Cache-Control': 'no-store',
+                'Cache-Control': topo ? 'private, max-age=86400' : 'no-store', // une image de topo ne change jamais
                 'X-Content-Type-Options': 'nosniff',
             });
             res.end(req.method === 'HEAD' ? undefined : contenu);

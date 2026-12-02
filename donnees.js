@@ -20,6 +20,7 @@ const CLES_DONNEES = [
     'planning', 'startHour', 'totalDays',
     'missionInfo', 'clotureInfo',
     'mcMode', 'mcIdentifiant', 'mcConfigured', 'mcRecopie',
+    'topos',
 ];
 
 // Actions permises aux postes de saisie (autres postes du réseau, quand le poste principal autorise
@@ -65,6 +66,10 @@ const etatInitialDonnees = (startHour) => ({
     mcIdentifiant: '',
     mcConfigured: false,
     mcRecopie: null, // PC Base Arrière en recopie d'une main courante papier : { auteur, commenceLe }
+    // Topographies de la cavité (onglet 🗺️ Topo) : [{ id, nom, fichier, largeur, hauteur, positions }]
+    // fichier : image enregistrée par le serveur (dossier « topos » des données de l'application) ;
+    // positions : { lettre du point phone: { x, y } }, x et y entre 0 et 1 (fraction de l'image)
+    topos: [],
 });
 
 // ---------- Numéros de main courante (lot 2) ----------
@@ -121,6 +126,44 @@ const rangerRecopie = (etat) => {
         .map((e, i) => ({ ...e, numero: formaterNumeroMC(etat, i + 1) }));
     return { ...etat, events, nextEventNumber: events.length + 1 };
 };
+
+// ---------- Partage avec les partenaires (PC pompiers…) ----------
+// Une ligne est transmise si sa catégorie est cochée dans le réglage du secours, sauf exception
+// choisie à la saisie : transmission « non » (🔒 jamais) ou « oui » (📤 toujours).
+// Seuls quelques champs sortent : ni secrétaire, ni personne concernée, ni pièce jointe, ni rappel.
+const CATEGORIES_PARTAGEES_DEFAUT = ['secours', 'progression', 'incident', 'logistique'];
+const categoriesPartagees = (etat) => {
+    const p = etat && etat.missionInfo && etat.missionInfo.partagePartenaires;
+    return (p && Array.isArray(p.categories)) ? p.categories : CATEGORIES_PARTAGEES_DEFAUT;
+};
+const ligneTransmise = (etat, e) => !!e && e.transmission !== 'non'
+    && (e.transmission === 'oui' || categoriesPartagees(etat).includes(e.categorie || 'autre'));
+const extraitPartenaire = (etat) => {
+    const nomsPP = {};
+    (etat.pointsPhone || []).forEach(pp => { if (pp && pp.lettre) nomsPP[pp.lettre] = pp.nom || ''; });
+    const mi = etat.missionInfo || {};
+    return {
+        typeSecours: mi.typeSecours || 'secours',
+        nomCavite: mi.nomCavite || '',
+        commune: mi.commune || '',
+        cloture: etat.clotureInfo ? etat.clotureInfo.dateHeure || '' : '',
+        categories: categoriesPartagees(etat),
+        lignes: (etat.events || []).filter(e => ligneTransmise(etat, e)).map(e => ({
+            id: e.id,
+            numero: e.numero || '',
+            dateHeure: e.dateHeure || '',
+            isoTimestamp: e.isoTimestamp || '',
+            categorie: e.categorie || 'autre',
+            important: !!e.messageImportant,
+            evenement: e.evenement || '',
+            pointPhone: e.pointPhone ? (e.pointPhone + (nomsPP[e.pointPhone] ? ' — ' + nomsPP[e.pointPhone] : '')) : '',
+            equipe: e.equipe || '',
+        })),
+    };
+};
+
+// Applique une transformation aux positions des points phone de chaque topo
+const positionsTopos = (etat, transformer) => (etat.topos || []).map(t => ({ ...t, positions: transformer(t.positions || {}) }));
 
 // Index du créneau de 15 min du planning correspondant à un horodatage (heure locale)
 const indexCreneau = (etat, iso) => {
@@ -377,7 +420,8 @@ const ACTIONS_DONNEES = {
     },
 
     'POINTS_PHONE/SUPPRIMER'(etat, { lettre }) {
-        return { ...etat, pointsPhone: etat.pointsPhone.filter(pp => lettrePointPhone(pp) !== lettre) };
+        return { ...etat, pointsPhone: etat.pointsPhone.filter(pp => lettrePointPhone(pp) !== lettre),
+            topos: positionsTopos(etat, (p) => { const r = { ...p }; delete r[lettre]; return r; }) };
     },
 
     // Modifie un point phone ; les lignes de main courante qui le citaient sont mises à jour
@@ -397,6 +441,11 @@ const ACTIONS_DONNEES = {
             pointsPhone: etat.pointsPhone.map((pp, i) => i === position ? nouveau : pp),
             events: etat.events.map(ev => (ev.pointPhone === ancienAffichage || ev.pointPhone === ancienneLettre)
                 ? { ...ev, pointPhone: nouvelAffichage } : ev),
+            // Sur les topos, le point phone garde sa place sous sa nouvelle lettre
+            topos: lettre === ancienneLettre ? etat.topos : positionsTopos(etat, (p) => {
+                if (!p[ancienneLettre]) return p;
+                const r = { ...p, [lettre]: p[ancienneLettre] }; delete r[ancienneLettre]; return r;
+            }),
         };
     },
 
@@ -406,7 +455,43 @@ const ACTIONS_DONNEES = {
 
     // Ne garde que le point phone du PC
     'POINTS_PHONE/VIDER'(etat) {
-        return { ...etat, pointsPhone: [POINT_PHONE_PC] };
+        return { ...etat, pointsPhone: [POINT_PHONE_PC], topos: positionsTopos(etat, (p) => (p.PC ? { PC: p.PC } : {})) };
+    },
+
+    // ===== Topographies (onglet 🗺️ Topo) =====
+
+    // Topo ajoutée : l'image est déjà enregistrée par le serveur (moteur.ajouterTopo)
+    'TOPOS/AJOUTER'(etat, { topo }) {
+        if (!topo || !/^[a-f0-9]{16,40}$/.test(String(topo.id)) || !/^[a-f0-9]{16,40}\.(png|jpg)$/.test(String(topo.fichier))) refuser('Topo invalide');
+        if (!(topo.largeur > 0) || !(topo.hauteur > 0)) refuser('Topo invalide : dimensions inconnues');
+        if ((etat.topos || []).some(t => t.id === topo.id)) return etat;
+        const nom = String(topo.nom || '').trim() || 'Topo';
+        return { ...etat, topos: [...(etat.topos || []), { id: topo.id, nom, fichier: topo.fichier, largeur: topo.largeur, hauteur: topo.hauteur, positions: {} }] };
+    },
+
+    'TOPOS/RENOMMER'(etat, { id, nom }) {
+        const nouveau = String(nom || '').trim();
+        if (!nouveau) refuser('Nom de topo vide');
+        if (!(etat.topos || []).some(t => t.id === id)) refuser('Cette topo n’existe plus (supprimée sur un autre poste ?).');
+        return { ...etat, topos: etat.topos.map(t => t.id === id ? { ...t, nom: nouveau } : t) };
+    },
+
+    'TOPOS/SUPPRIMER'(etat, { id }) {
+        return { ...etat, topos: (etat.topos || []).filter(t => t.id !== id) };
+    },
+
+    // Place (x, y entre 0 et 1) ou retire (x null) un point phone sur une topo
+    'TOPOS/PLACER_POINT_PHONE'(etat, { id, lettre, x, y }) {
+        if (!(etat.topos || []).some(t => t.id === id)) refuser('Cette topo n’existe plus (supprimée sur un autre poste ?).');
+        if (!etat.pointsPhone.some(pp => lettrePointPhone(pp) === lettre)) refuser(`Le point phone « ${lettre} » n'existe plus (supprimé sur un autre poste ?).`);
+        const retirer = x === null || x === undefined;
+        if (!retirer && !(x >= 0 && x <= 1 && y >= 0 && y <= 1)) refuser('Position hors de la topo');
+        return { ...etat, topos: etat.topos.map(t => {
+            if (t.id !== id) return t;
+            const positions = { ...(t.positions || {}) };
+            if (retirer) delete positions[lettre]; else positions[lettre] = { x: Math.round(x * 10000) / 10000, y: Math.round(y * 10000) / 10000 };
+            return { ...t, positions };
+        }) };
     },
 
     // ===== Secrétaires =====
@@ -751,7 +836,15 @@ const ACTIONS_DONNEES = {
     // ===== Secours =====
 
     'SECOURS/DEFINIR_INFOS'(etat, { missionInfo }) {
-        return { ...etat, missionInfo };
+        // Le réglage du partage avec les partenaires n'est pas dans la fenêtre des infos : il est gardé
+        const partage = etat.missionInfo && etat.missionInfo.partagePartenaires;
+        return { ...etat, missionInfo: (partage && missionInfo && !missionInfo.partagePartenaires) ? { ...missionInfo, partagePartenaires: partage } : missionInfo };
+    },
+
+    // Catégories de la main courante transmises aux partenaires (PC pompiers…)
+    'SECOURS/REGLER_PARTAGE'(etat, { categories }) {
+        if (!Array.isArray(categories)) refuser('Réglage du partage invalide');
+        return { ...etat, missionInfo: { ...(etat.missionInfo || {}), partagePartenaires: { categories: [...categories] } } };
     },
 
     // Mode de la main courante (principale / secondaire et son identifiant)
@@ -785,6 +878,22 @@ const ACTIONS_DONNEES = {
 
 // Version utilisée par l'écran d'un poste : une action renvoyée par le serveur a déjà été acceptée
 // et s'applique sans erreur ; par sécurité, une erreur imprévue laisse l'écran intact.
+// Secours clôturé : plus aucune saisie, sauf « Réouvrir » et ce qui n'est pas une saisie (chargement,
+// remise à zéro de maintenance, réglage de la main courante à l'ouverture, réglage du partage,
+// numérotation automatique). Vérifié par le serveur à chaque action reçue (moteur.appliquer) et par
+// le poste avant l'envoi ; pas dans reducteurDonnees, qui sert aussi à relire les anciens journaux.
+const ACTIONS_APRES_CLOTURE = ['SECOURS/ROUVRIR', 'DOSSIER/CHARGER', 'DOSSIER/REINITIALISER', 'SECOURS/CONFIGURER_MC',
+    'SECOURS/REGLER_PARTAGE', 'SAUVETEURS/NUMEROTER_MANQUANTS'];
+const MESSAGE_SECOURS_CLOTURE = 'Secours clôturé : plus aucune saisie possible. Cliquez sur « Réouvrir » (en haut, à côté de « 🔒 CLÔTURÉ ») pour modifier.';
+const actionBloqueeParCloture = (etat, action) => !!(etat && etat.clotureInfo) && !!action && !ACTIONS_APRES_CLOTURE.includes(action.type);
+
+// Heure à laquelle les durées sont calculées : l'heure de clôture une fois le secours clôturé
+// (les calculs s'arrêtent), sinon l'heure actuelle
+const heureDeCalcul = (clotureInfo) => {
+    const t = clotureInfo && clotureInfo.isoTimestamp ? new Date(clotureInfo.isoTimestamp) : null;
+    return t && !isNaN(t) ? t : new Date();
+};
+
 const reducteurDonneesPoste = (etat, action) => {
     try { return reducteurDonnees(etat, action); }
     catch (e) { console.error('[donnees] action non appliquée sur ce poste :', action && action.type, e.message); return etat; }
@@ -823,6 +932,10 @@ const creerActionsDonnees = (dispatch) => {
         modifierPointPhone: (ancienneLettre, lettre, nom, typePP) => dispatch({ type: 'POINTS_PHONE/MODIFIER', ancienneLettre, lettre, nom, typePP }),
         changerOrdrePointPhone: (lettre, ordre) => dispatch({ type: 'POINTS_PHONE/CHANGER_ORDRE', lettre, ordre }),
         viderPointsPhone: () => dispatch({ type: 'POINTS_PHONE/VIDER' }),
+        // Topographies (l'ajout passe par le serveur, qui enregistre l'image : voir Topo.jsx)
+        renommerTopo: (id, nom) => dispatch({ type: 'TOPOS/RENOMMER', id, nom }),
+        supprimerTopo: (id) => dispatch({ type: 'TOPOS/SUPPRIMER', id }),
+        placerPointPhoneTopo: (id, lettre, x, y) => dispatch({ type: 'TOPOS/PLACER_POINT_PHONE', id, lettre, x, y }),
         // Main courante (lignes construites par les écrans : identifiant, numéro et heure compris)
         ajouterLigneMC: (evenement) => dispatch({ type: 'MC/AJOUTER', evenement }),
         recopierLigneMC: (evenement) => dispatch({ type: 'MC/RECOPIER', evenement }),
@@ -856,6 +969,7 @@ const creerActionsDonnees = (dispatch) => {
         reinitialiserDossier: (valeurs) => dispatch({ type: 'DOSSIER/REINITIALISER', valeurs }),
         // Secours
         definirInfosSecours: (missionInfo) => dispatch({ type: 'SECOURS/DEFINIR_INFOS', missionInfo }),
+        reglerPartagePartenaires: (categories) => dispatch({ type: 'SECOURS/REGLER_PARTAGE', categories }),
         configurerMC: (mode, identifiant, recopie = null) => dispatch({ type: 'SECOURS/CONFIGURER_MC', mode, identifiant, recopie }),
         cloturerSecours: (horodatageCloture, evenement) => dispatch({ type: 'SECOURS/CLOTURER', horodatageCloture, evenement }),
         rouvrirSecours: () => dispatch({ type: 'SECOURS/ROUVRIR' }),

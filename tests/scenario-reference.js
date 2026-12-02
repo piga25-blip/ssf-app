@@ -384,6 +384,9 @@ const ETAPES = [
             window.alert = msg => { window.__dialogues.push(`alert: ${msg}`); };
             window.confirm = msg => { window.__dialogues.push(`confirm: ${msg}`); return true; };
         });
+        // Recopie du planning AVEC fenêtre de confirmation (case décochée sur ce poste) : la
+        // référence garde la trace de chaque recopie. Cochée par défaut depuis le 02/12/2026.
+        await page.evaluate(() => localStorage.setItem('ssf_planning_auto_propagate', 'false'));
 
         // Horloge fictive installée avant le chargement de l'interface
         await page.clock.install({ time: DEBUT });

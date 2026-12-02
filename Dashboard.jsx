@@ -1,14 +1,33 @@
 ﻿// ============================================
 // COMPOSANT SYNTHÈSE AFFECTATIONS
 // ============================================
+// Nom d'activité lisible quelle que soit sa couleur (demande du 02/12/2026 : le jaune était illisible
+// sur fond blanc) : pastille de la couleur de l'activité, texte noir sur les couleurs claires, blanc sur
+// les foncées ; couleurs gardées à l'impression
+const luminanceCouleur = (hex) => {
+    const m = String(hex || '').replace('#', '').match(/^([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i);
+    if (!m) return 1;
+    const [r, g, b] = m.slice(1).map(x => { const v = parseInt(x, 16) / 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); });
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+};
+const PastilleActivite = ({ activite, suite = '' }) => (
+    <span className="pastille-activite" style={{ background: activite.color, color: luminanceCouleur(activite.color) > 0.4 ? '#111827' : '#ffffff',
+        padding: '1px 8px', borderRadius: 6, fontWeight: 700, border: '1px solid rgba(0,0,0,.3)', display: 'inline-block', lineHeight: '20px',
+        WebkitPrintColorAdjust: 'exact', printColorAdjust: 'exact' }}>
+        {activite.name}{suite}
+    </span>
+);
+
 let SyntheseTab = ({
-    masterSauveteursList, activeSauveteurIds, planning, totalDays, startHour
+    masterSauveteursList, activeSauveteurIds, planning, totalDays, startHour, clotureInfo,
+    teams = [], sauveteurPermanentNumbers = {},
+    planningAutoPropagate, setPlanningAutoPropagate, onRecopierPlanning
 }) => {
     const totalSlots = getTotalSlots(totalDays, startHour);
     
     // Calculer l'heure actuelle par rapport au planning
     const getCurrentTimeInPlanning = () => {
-        const now = new Date();
+        const now = heureDeCalcul(clotureInfo); // secours clôturé : heure de clôture
         const currentHour = now.getHours() + now.getMinutes() / 60;
         
         // Calculer combien d'heures se sont écoulées depuis startHour aujourd'hui
@@ -28,51 +47,74 @@ let SyntheseTab = ({
         return hoursFromStart;
     };
     
-    const [referenceTime, setReferenceTime] = useState(getCurrentTimeInPlanning());
+    const [referenceTime, setReferenceTimeBrut] = useState(getCurrentTimeInPlanning());
     const [selectedActivities, setSelectedActivities] = useState([]); // Vides par défaut
     const [printMode, setPrintMode] = useState('detail'); // 'all', 'synthese', 'detail'
+    // Heure actuelle suivie automatiquement, tant que l'heure n'est pas choisie à la main
+    const [suitHeureActuelle, setSuitHeureActuelle] = useState(true);
+    const setReferenceTime = (h) => { setSuitHeureActuelle(false); setReferenceTimeBrut(h); };
+    const revenirHeureActuelle = () => { setSuitHeureActuelle(true); setReferenceTimeBrut(getCurrentTimeInPlanning()); };
+    // Activité dont la liste des personnes est dépliée (clic sur la ligne du tableau de comptage)
+    const [activiteDepliee, setActiviteDepliee] = useState(null);
 
-    // Initialiser à l'heure actuelle au montage
+    // Heure actuelle au montage, puis mise à jour toutes les 30 s (arrêtée à la clôture)
     useEffect(() => {
-        setReferenceTime(getCurrentTimeInPlanning());
-    }, [totalSlots, startHour]);
+        if (!suitHeureActuelle) return;
+        setReferenceTimeBrut(getCurrentTimeInPlanning());
+        if (clotureInfo) return;
+        const minuterie = setInterval(() => setReferenceTimeBrut(getCurrentTimeInPlanning()), 30000);
+        return () => clearInterval(minuterie);
+    }, [totalSlots, startHour, clotureInfo, suitHeureActuelle]);
 
     // Calculer les affectations à l'heure de référence
     const getAffectationsAtTime = () => {
         const slotIndex = Math.floor(referenceTime / TIME_PER_SLOT);
-        // Le quart d'heure en cours n'est rempli dans le planning qu'une fois écoulé :
-        // on y compte la dernière activité connue de chacun
+        // Le quart d'heure en cours n'est rempli dans le planning qu'une fois écoulé : s'il est encore
+        // vide, on compte l'activité du quart d'heure PRÉCÉDENT (et seulement celui-là)
         const slotActuel = Math.floor(getCurrentTimeInPlanning() / TIME_PER_SLOT);
         const vide = (a) => !a || a === 'nondef' || a === 'effacer';
-        const affectations = {};
+        const affectations = { nonRenseigne: [] };
 
         ACTIVITIES.forEach(activity => {
             affectations[activity.id] = [];
         });
 
         activeSauveteurIds.forEach(sauvId => {
-            const sauvPlanning = planning[sauvId];
-            if (!sauvPlanning) return;
+            const sauv = masterSauveteursList.find(s => s.id === sauvId);
+            if (!sauv) return;
+            const sauvPlanning = planning[sauvId] || [];
 
             let activityId = sauvPlanning[slotIndex];
-            if (vide(activityId) && slotIndex === slotActuel) {
-                for (let i = slotIndex - 1; i >= 0; i--) { if (!vide(sauvPlanning[i])) { activityId = sauvPlanning[i]; break; } }
-            }
-            if (!vide(activityId) && affectations[activityId]) {
-                const sauv = masterSauveteursList.find(s => s.id === sauvId);
-                if (sauv) {
-                    affectations[activityId].push(sauv);
-                }
-            }
+            if (vide(activityId) && slotIndex === slotActuel && slotIndex > 0) activityId = sauvPlanning[slotIndex - 1];
+            if (!vide(activityId) && affectations[activityId]) affectations[activityId].push(sauv);
+            else affectations.nonRenseigne.push(sauv);
         });
 
+        // Ordre alphabétique dans chaque liste
+        Object.values(affectations).forEach(l => l.sort((a, b) => (a.name || '').localeCompare(b.name || '', 'fr', { sensitivity: 'base' })));
         return affectations;
     };
 
     const affectations = getAffectationsAtTime();
 
-    // Calculer le total de sauveteurs affectés
-    const totalAffectes = Object.values(affectations).reduce((sum, sauvs) => sum + sauvs.length, 0);
+    // Calculer le total de sauveteurs affectés (hors « non renseigné »)
+    const totalAffectes = ACTIVITIES.reduce((sum, a) => sum + (affectations[a.id] || []).length, 0);
+    // Personnes sans activité au quart d'heure actuel ni au précédent : planning pas à jour.
+    // On propose la recopie (dernière activité connue) et la mise à jour automatique.
+    const [messageRecopie, setMessageRecopie] = useState(null);
+    const surQuartActuel = Math.floor(referenceTime / TIME_PER_SLOT) === Math.floor(getCurrentTimeInPlanning() / TIME_PER_SLOT);
+    const proposerRecopie = !clotureInfo && surQuartActuel && affectations.nonRenseigne.length > 0 && !!onRecopierPlanning;
+    const recopier = () => {
+        const n = onRecopierPlanning();
+        setMessageRecopie(n > 0 ? `🔄 Planning mis à jour : ${n} sauveteur(s) complété(s) avec leur dernière activité connue.`
+            : 'Aucune activité connue à recopier : ces personnes sont à placer à la main dans le planning.');
+        setTimeout(() => setMessageRecopie(null), 6000);
+    };
+
+    // Activités du tableau (les deux valeurs techniques du planning ne sont pas des activités)
+    const ACTIVITES_SYNTHESE = ACTIVITIES.filter(a => a.id !== 'nondef' && a.id !== 'effacer');
+    // Équipe active d'un sauveteur
+    const equipeDe = (id) => (teams || []).find(t => t.status !== 'dissolved' && (t.members || []).includes(id));
 
     const handleActivityToggle = (activityId) => {
         if (selectedActivities.includes(activityId)) {
@@ -209,6 +251,17 @@ let SyntheseTab = ({
                         <span className="font-bold text-blue-700 text-xl">
                             {formatReferenceTimeAsInterval(referenceTime)}
                         </span>
+                        {suitHeureActuelle ? (
+                            <span className="text-xs font-semibold text-green-700" title="L'heure de référence suit l'heure actuelle">
+                                {clotureInfo ? '🔒 heure de clôture' : '🕐 heure actuelle'}
+                            </span>
+                        ) : (
+                            <button onClick={revenirHeureActuelle}
+                                className="px-3 py-2 bg-green-600 text-white rounded hover:bg-green-700 font-semibold text-sm"
+                                title={clotureInfo ? "Revenir à l'heure de clôture" : "Revenir à l'heure actuelle (mise à jour automatique)"}>
+                                🕐 {clotureInfo ? 'Heure de clôture' : 'Maintenant'}
+                            </button>
+                        )}
                     </div>
                 </div>
 
@@ -222,12 +275,36 @@ let SyntheseTab = ({
                     </p>
                 </div>
 
+                {proposerRecopie && (
+                    <div className="no-print mb-4 p-3 rounded-lg border-l-4 border-orange-500 bg-orange-50 text-sm alerte-recopie-synthese">
+                        <p className="font-semibold text-orange-800">
+                            ⚠️ {affectations.nonRenseigne.length} personne(s) sans activité au quart d'heure actuel ni au précédent : le planning n'est pas à jour.
+                        </p>
+                        <div className="flex flex-wrap items-center gap-3 mt-2">
+                            <button onClick={recopier}
+                                className="px-3 py-1 rounded bg-orange-600 text-white font-semibold hover:bg-orange-700"
+                                title="Remplir les cases vides jusqu'au quart d'heure précédent avec la dernière activité connue de chacun">
+                                🔄 Recopier la dernière activité connue
+                            </button>
+                            {!planningAutoPropagate && setPlanningAutoPropagate && (
+                                <button onClick={() => setPlanningAutoPropagate(true)}
+                                    className="px-3 py-1 rounded bg-white border border-orange-500 text-orange-700 font-semibold hover:bg-orange-100"
+                                    title="Recopie automatique toutes les 15 min, sans fenêtre de confirmation (réglage aussi dans l'onglet Planning)">
+                                    Activer la mise à jour automatique du planning
+                                </button>
+                            )}
+                        </div>
+                    </div>
+                )}
+                {messageRecopie && <p className="no-print mb-4 text-sm font-semibold text-green-700">{messageRecopie}</p>}
+
                 <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
                     {/* Section 1: Synthèse Globale */}
                     <div className="bg-blue-50 p-4 rounded-lg section-synthese">
-                        <h3 className="font-bold text-lg mb-4 text-blue-800">
+                        <h3 className="font-bold text-lg mb-1 text-blue-800">
                             1. Synthèse Globale des Affectations (Comptage)
                         </h3>
+                        <p className="text-xs text-gray-600 mb-3 no-print">Cliquez sur une activité pour voir la liste des personnes.</p>
                         <div className="bg-white rounded-lg overflow-hidden">
                             <table className="w-full text-sm">
                                 <thead className="bg-blue-600 text-white">
@@ -237,19 +314,55 @@ let SyntheseTab = ({
                                     </tr>
                                 </thead>
                                 <tbody>
-                                    {ACTIVITIES.filter(a => a.id !== 'nondef').map(activity => (
-                                        <tr key={activity.id} className="border-b">
+                                    {[...ACTIVITES_SYNTHESE, ...(affectations.nonRenseigne.length ? [{ id: 'nonRenseigne', name: 'Activité non renseignée', color: '#6b7280' }] : [])].map(activity => {
+                                        const personnes = affectations[activity.id] || [];
+                                        const deplie = activiteDepliee === activity.id && personnes.length > 0;
+                                        return (
+                                        <React.Fragment key={activity.id}>
+                                        <tr className={`border-b ${personnes.length ? 'cursor-pointer hover:bg-blue-50' : ''}`}
+                                            onClick={() => personnes.length && setActiviteDepliee(deplie ? null : activity.id)}
+                                            title={personnes.length ? 'Cliquer pour voir la liste des personnes' : ''}>
                                             <td 
                                                 className="px-3 py-2 font-semibold"
-                                                style={{ color: activity.color }}
                                             >
-                                                {activity.name}
+                                                <span className="no-print text-gray-400 inline-block w-4">{personnes.length ? (deplie ? '▾' : '▸') : ''}</span>
+                                                <PastilleActivite activite={activity} />
                                             </td>
                                             <td className="px-3 py-2 text-center font-bold">
-                                                {affectations[activity.id]?.length || 0}
+                                                {personnes.length}
                                             </td>
                                         </tr>
-                                    ))}
+                                        {deplie && (
+                                            <tr className="border-b bg-blue-50 liste-activite-synthese">
+                                                <td colSpan={2} className="px-3 py-2">
+                                                    <table className="w-full text-xs">
+                                                        <thead>
+                                                            <tr className="text-left text-gray-600">
+                                                                <th className="py-1 pr-2">N°</th>
+                                                                <th className="py-1 pr-2">Nom Prénom</th>
+                                                                <th className="py-1 pr-2">Spécialités</th>
+                                                                <th className="py-1 pr-2">SSF</th>
+                                                                <th className="py-1">Équipe</th>
+                                                            </tr>
+                                                        </thead>
+                                                        <tbody>
+                                                            {personnes.map(s => { const eq = equipeDe(s.id); return (
+                                                                <tr key={s.id} className="border-t border-blue-100">
+                                                                    <td className="py-1 pr-2 text-gray-500">{sauveteurPermanentNumbers[s.id] || ''}</td>
+                                                                    <td className="py-1 pr-2 font-semibold">{s.name}</td>
+                                                                    <td className="py-1 pr-2">{s.role || '—'}</td>
+                                                                    <td className="py-1 pr-2">{s.SSF || ''}</td>
+                                                                    <td className="py-1">{eq ? eq.name : ''}</td>
+                                                                </tr>
+                                                            ); })}
+                                                        </tbody>
+                                                    </table>
+                                                </td>
+                                            </tr>
+                                        )}
+                                        </React.Fragment>
+                                        );
+                                    })}
                                     <tr className="bg-gray-100 font-bold">
                                         <td className="px-3 py-2">TOTAL (Sauveteurs Affectés)</td>
                                         <td className="px-3 py-2 text-center text-blue-700 text-lg">
@@ -273,7 +386,7 @@ let SyntheseTab = ({
                                 <p className="font-semibold">Sélectionner les activités à afficher/imprimer :</p>
                                 <div className="flex gap-2">
                                     <button 
-                                        onClick={() => setSelectedActivities(ACTIVITIES.filter(a => a.id !== 'nondef').map(a => a.id))}
+                                        onClick={() => setSelectedActivities(ACTIVITES_SYNTHESE.map(a => a.id))}
                                         className="text-xs bg-blue-500 text-white px-3 py-1 rounded hover:bg-blue-600"
                                     >
                                         ✓ Tout sélectionner
@@ -287,7 +400,7 @@ let SyntheseTab = ({
                                 </div>
                             </div>
                             <div className="grid grid-cols-2 gap-2 mb-3">
-                                {ACTIVITIES.filter(a => a.id !== 'nondef').map(activity => (
+                                {ACTIVITES_SYNTHESE.map(activity => (
                                     <label key={activity.id} className="flex items-center gap-2 text-sm">
                                         <input 
                                             type="checkbox" 
@@ -295,9 +408,7 @@ let SyntheseTab = ({
                                             onChange={() => handleActivityToggle(activity.id)}
                                             className="w-4 h-4"
                                         />
-                                        <span style={{ color: activity.color }} className="font-semibold">
-                                            {activity.name}
-                                        </span>
+                                        <PastilleActivite activite={activity} />
                                     </label>
                                 ))}
                             </div>
@@ -305,10 +416,7 @@ let SyntheseTab = ({
 
                         {/* Listes des sauveteurs */}
                         <div className="bg-white rounded-lg border max-h-96 overflow-y-auto p-4">
-                            {ACTIVITIES.filter(a => 
-                                a.id !== 'nondef' && 
-                                selectedActivities.includes(a.id)
-                            ).map(activity => {
+                            {ACTIVITES_SYNTHESE.filter(a => selectedActivities.includes(a.id)).map(activity => {
                                 const sauveteurs = affectations[activity.id] || [];
                                 if (sauveteurs.length === 0) return null;
                                 
@@ -316,14 +424,14 @@ let SyntheseTab = ({
                                     <div key={activity.id} className="mb-4">
                                         <h4 
                                             className="font-bold mb-2 pb-1 border-b-2"
-                                            style={{ color: activity.color, borderColor: activity.color }}
+                                            style={{ borderColor: activity.color }}
                                         >
-                                            {activity.name} ({sauveteurs.length})
+                                            <PastilleActivite activite={activity} suite={` (${sauveteurs.length})`} />
                                         </h4>
                                         <ul className="space-y-1 ml-4">
                                             {sauveteurs.map(sauv => (
                                                 <li key={sauv.id} className="text-sm">
-                                                    • <strong>{sauv.name}</strong> - {sauv.role} (SSF: {sauv.SSF})
+                                                    • <strong>{sauv.name}</strong>{sauv.role ? ` - ${sauv.role}` : ''}{sauv.SSF ? ` (SSF ${sauv.SSF})` : ''}{equipeDe(sauv.id) ? ` — ${equipeDe(sauv.id).name}` : ''}
                                                 </li>
                                             ))}
                                         </ul>
@@ -403,7 +511,8 @@ let DashboardTab = ({
     teams,
     events,
     mcMode,
-    mcIdentifiant
+    mcIdentifiant,
+    clotureInfo
 }) => {
     const [showReportModal, setShowReportModal] = useState(false);
     const [alertThreshold, setAlertThreshold] = useState(6); // Heures
@@ -562,7 +671,7 @@ let DashboardTab = ({
         // Alertes équipes longue durée (seulement pour équipes actives)
         teams.filter(t => t.status !== 'dissolved').forEach(team => {
             const createdAt = new Date(team.createdAt);
-            const now = new Date();
+            const now = heureDeCalcul(clotureInfo); // secours clôturé : durée arrêtée à la clôture
             const heures = (now - createdAt) / (1000 * 60 * 60);
             
             if (heures >= alertThreshold) {
@@ -1178,26 +1287,26 @@ let DashboardTab = ({
                 <div className="bg-white p-6 rounded-lg shadow-lg">
                     <h3 className="text-xl font-bold mb-4 text-blue-800">📊 Répartition des Activités</h3>
                     <div className="space-y-3">
-                        {ACTIVITIES.filter(a => a.id !== 'nondef').map(activity => {
+                        {ACTIVITIES.filter(a => a.id !== 'nondef' && a.id !== 'effacer').map(activity => {
                             const percentage = getActivityPercentage(activity.id);
                             const activityStats = stats.activites[activity.id];
                             
                             return (
                                 <div key={activity.id}>
                                     <div className="flex justify-between items-center mb-1">
-                                        <span className="font-semibold" style={{ color: activity.color }}>
-                                            {activity.name}
-                                        </span>
+                                        <PastilleActivite activite={activity} />
                                         <div className="text-sm font-bold">
                                             {activityStats?.count || 0} ({percentage}%)
                                         </div>
                                     </div>
                                     <div className="w-full bg-gray-200 rounded-full h-6">
                                         <div 
-                                            className="h-6 rounded-full flex items-center justify-end pr-2 text-white text-xs font-bold"
+                                            className="h-6 rounded-full flex items-center justify-end pr-2 text-xs font-bold"
                                             style={{ 
                                                 width: `${percentage}%`,
                                                 backgroundColor: activity.color,
+                                                color: luminanceCouleur(activity.color) > 0.4 ? '#111827' : '#ffffff', // lisible sur le jaune
+                                                border: percentage > 0 ? '1px solid rgba(0,0,0,.2)' : 'none',
                                                 minWidth: percentage > 0 ? '30px' : '0'
                                             }}
                                         >

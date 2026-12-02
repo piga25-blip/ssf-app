@@ -1,0 +1,205 @@
+// ============================================
+// VÉRIFICATION : onglet 🗺️ Topo (équipes sous terre sur la topographie)
+// ============================================
+// Demande du 02/12/2026. Avec la topo de la Grotte du Château de la Roche (Topo/) :
+// 1. Ajout de la topo (image envoyée au serveur, enregistrée, servie par /topos/…)
+// 2. Placement des points phone E (entrée), A et B (sous terre) par clic sur l'image
+// 3. Équipe 1 (E → A → B) affichée seule à B ; 4 équipes à A regroupées en « 4 équipes »
+// 4. Fenêtres d'explication (équipe, point phone) et trajet de l'équipe 1
+// 5. Fichier refusé (pas une image) et image enregistrée dans <données>/topos
+// Capture : tests/sortie/topo.png
+// Utilisation : node tests/verif-topo.js
+
+const path = require('path');
+const fs = require('fs');
+const os = require('os');
+const { _electron: electron } = require('playwright-core');
+const { attendreEcriture, lireSecours, ecrireSecours, fenetrePrincipale } = require('./outils-fichiers');
+const { chargerDonneesJS } = require('../serveur/moteur');
+
+const RACINE = path.join(__dirname, '..');
+const ID = 'EXERCICE - Chateau de la Roche - 02-12-2026';
+const IMAGE = path.join(RACINE, 'Topo', 'Grotte du chateau de la roche.PNG');
+
+(async () => {
+    const controles = [];
+    const controler = (libelle, ok) => { controles.push(ok); console.log(`${ok ? '✅' : '❌'} ${libelle}`); };
+    const { etatInitialDonnees } = chargerDonneesJS(RACINE);
+    const dossier = fs.mkdtempSync(path.join(os.tmpdir(), 'ssf-topo-'));
+    let app = null;
+    try {
+        const ilYa = (min) => new Date(Date.now() - min * 60000).toISOString();
+        let n = 0;
+        const ligne = (equipe, pp, min, texte) => ({ id: 'e' + (++n), numero: String(n).padStart(3, '0'), isoTimestamp: ilYa(min), dateHeure: new Date(Date.now() - min * 60000).toLocaleString('fr-FR'),
+            secretaire: 'Test', categorie: 'progression', evenement: texte, pointPhone: pp, equipe, fait: false });
+        const equipe = (num, membres, mission) => ({ id: 'T' + num, name: 'Équipe ' + num, mission, ordreMission: '', typeMission: 'Reconnaissance', lieu: 'souterre',
+            members: membres, createdAt: ilYa(200), status: 'active', dissolvedAt: null, history: [] });
+        const sauveteurs = Array.from({ length: 12 }, (_, i) => ({ id: 's' + i, name: `SAUVETEUR${i} Prénom`, role: 'Équipier', SSF: '25' }));
+        ecrireSecours(dossier, ID, {
+            ...etatInitialDonnees(8),
+            missionInfo: { typeSecours: 'exercice', nomCavite: 'Chateau de la Roche', commune: 'Chamesol', delaiAlerteOccupation: 360 },
+            mcConfigured: true, mcMode: 'principale', mcIdentifiant: '',
+            masterSauveteursList: sauveteurs, activeSauveteurIds: sauveteurs.map(s => s.id),
+            sauveteurPermanentNumbers: Object.fromEntries(sauveteurs.map((s, i) => [s.id, i + 1])), nextPermanentNumber: 13,
+            pointsPhone: [
+                { lettre: 'PC', nom: 'Poste de Commandement', sousTerre: false, typePP: 'surface', ordre: 0 },
+                { lettre: 'E', nom: 'Porche', typePP: 'entree', sousTerre: false, estEntree: true, ordre: 1 },
+                { lettre: 'A', nom: 'Cloaca Maxima', typePP: 'souterre', sousTerre: true, estEntree: false, ordre: 2 },
+                { lettre: 'B', nom: 'Galerie des Bocons', typePP: 'souterre', sousTerre: true, estEntree: false, ordre: 3 },
+            ],
+            teams: [equipe(1, ['s0', 's1'], 'Reconnaissance jusqu\'au siphon'), equipe(2, ['s2', 's3'], 'Équipement'), equipe(3, ['s4', 's5'], 'ASV'),
+                equipe(4, ['s6', 's7'], 'Transmissions'), equipe(5, ['s8', 's9'], 'Évacuation'), equipe(6, ['s10', 's11'], 'Réserve')],
+            usedTeamNumbers: [1, 2, 3, 4, 5, 6],
+            events: [
+                ligne('Équipe 1', 'E - Porche', 100, 'Équipe 1 entre sous terre'),
+                ligne('Équipe 1', 'A - Cloaca Maxima', 60, 'Équipe 1 à la Cloaca Maxima'),
+                ligne('Équipe 1', 'B - Galerie des Bocons', 20, 'Équipe 1 arrivée galerie des Bocons, RAS'),
+                ligne('Équipe 2', 'A - Cloaca Maxima', 70, 'Équipe 2 équipe le passage'),
+                ligne('Équipe 3', 'A - Cloaca Maxima', 150, 'Équipe 3 point chaud installé'),
+                ligne('Équipe 4', 'A - Cloaca Maxima', 30, 'Équipe 4 ligne téléphone OK'),
+                ligne('Équipe 5', 'A - Cloaca Maxima', 10, 'Équipe 5 en attente'),
+            ],
+            nextEventNumber: 8,
+        });
+        app = await electron.launch({ args: [RACINE], cwd: RACINE, env: { ...process.env, SSF_TEST_USER_DATA: dossier, SSF_PORT: '0' } });
+        const p = await fenetrePrincipale(app);
+        await app.context().addInitScript(() => { window.alert = () => {}; window.confirm = () => true; });
+        await p.setViewportSize({ width: 1500, height: 1700 }).catch(() => {});
+        await p.evaluate(() => localStorage.setItem('ssf_current_secretaire', 'Secretaire Test'));
+        await p.reload();
+        await p.waitForFunction(() => document.querySelector('#root')?.children.length > 0, null, { timeout: 60000 });
+        await p.waitForTimeout(1500);
+        const b = (t) => p.locator('button:visible', { hasText: t });
+        await p.getByText('Chateau de la Roche', { exact: false }).first().click();
+        await b('Rouvrir ce dossier').last().click();
+        await p.waitForTimeout(1500);
+        const mc = p.getByText('PC de Terrain', { exact: false });
+        if (await mc.count()) { await mc.last().click(); await b('Confirmer et Démarrer').last().click(); await p.waitForTimeout(1000); }
+
+        await b('🗺️ Topo').first().click();
+        await p.waitForTimeout(800);
+        controler('Onglet Topo : invitation à ajouter une topo', (await p.evaluate(() => document.body.innerText)).includes('Aucune topo pour ce secours'));
+
+        // 5. Fichier refusé
+        await p.locator('.zone-topo input[type="file"]').setInputFiles({ name: 'notes.txt', mimeType: 'text/plain', buffer: Buffer.from('pas une image') });
+        await p.waitForTimeout(500);
+        controler('Fichier qui n\'est pas une image refusé', (await p.evaluate(() => document.body.innerText)).includes('Seules les images PNG et JPG'));
+
+        // 1. Ajout de la topo (sans la topo du dossier Topo/, non publiée : une topo dessinée pour le test)
+        const image = fs.existsSync(IMAGE) ? IMAGE : {
+            name: 'Grotte du chateau de la roche.png', mimeType: 'image/png',
+            buffer: Buffer.from(await p.evaluate(() => {
+                const c = document.createElement('canvas'); c.width = 606; c.height = 803;
+                const g = c.getContext('2d'); g.fillStyle = 'white'; g.fillRect(0, 0, 606, 803);
+                g.strokeStyle = '#444'; g.lineWidth = 6; g.beginPath(); g.moveTo(510, 700); g.lineTo(465, 500); g.lineTo(260, 255); g.lineTo(80, 60); g.stroke();
+                return c.toDataURL('image/png').split(',')[1];
+            }), 'base64'),
+        };
+        await p.locator('.zone-topo input[type="file"]').setInputFiles(image);
+        await p.waitForSelector('[data-image-topo]', { timeout: 20000 });
+        await p.waitForFunction(() => { const i = document.querySelector('[data-image-topo]'); return i && i.complete && i.naturalWidth > 0; }, null, { timeout: 20000 });
+        await p.waitForTimeout(800); // taille de la zone mesurée, topo entière affichée
+        await attendreEcriture(800);
+        let s = lireSecours(dossier)[ID];
+        const topo = s.topos && s.topos[0];
+        const surDisque = topo && fs.existsSync(path.join(dossier, 'topos', topo.fichier));
+        controler(`1. Topo ajoutée (« ${topo && topo.nom} », ${topo && topo.largeur}×${topo && topo.hauteur}), image enregistrée et servie`,
+            !!topo && topo.nom === 'Grotte du chateau de la roche' && topo.largeur > 0 && surDisque);
+
+        // 2. Placement des points phone (fractions de l'image : entrée en bas à droite, A au milieu, B galerie des Bocons)
+        const placer = async (lettre, fx, fy, idTopo) => {
+            await p.locator(`[data-pp-ligne="${lettre}"] [data-placer-topo${idTopo ? `="${idTopo}"` : ''}]`).first().click();
+            const img = await p.locator(idTopo ? `[data-vue-topo="${idTopo}"] [data-image-topo]` : '[data-image-topo]').first().boundingBox();
+            await p.mouse.click(img.x + img.width * fx, img.y + img.height * fy);
+            await p.waitForTimeout(400);
+        };
+        await placer('E', 0.84, 0.87);
+        await placer('A', 0.77, 0.62);
+        await placer('B', 0.43, 0.32);
+        await attendreEcriture(800);
+        s = lireSecours(dossier)[ID];
+        const pos = s.topos[0].positions;
+        controler(`2. Points phone placés : ${Object.keys(pos).join(', ')}`, !!pos.E && !!pos.A && !!pos.B && Math.abs(pos.A.x - 0.77) < 0.02 && Math.abs(pos.A.y - 0.62) < 0.02);
+
+        // 3. Équipes
+        const texteTopo = await p.locator('.zone-topo').innerText();
+        controler('3. Équipe 1 seule à B (pastille « É1 »)', (await p.locator('[data-marqueur-topo]', { hasText: 'É1' }).count()) >= 1);
+        controler('3. Quatre équipes à A regroupées (« 4 équipes »)', texteTopo.includes('4 équipes') && (await p.locator('[data-marqueur-topo]', { hasText: 'É2' }).count()) === 0);
+        controler('3. Équipe 6 sans appel signalée', /Équipe 6[\s\S]{0,10}pas encore d'appel/.test(texteTopo));
+
+        // 4. Fenêtres d'explication et trajet
+        await p.locator('[data-marqueur-topo]', { hasText: 'É1' }).first().click();
+        await p.waitForTimeout(300);
+        let fen = await p.locator('.fenetre-topo').innerText();
+        controler('4. Fenêtre de l\'équipe 1 : mission, chef, dernier appel B', /Reconnaissance jusqu/.test(fen) && /SAUVETEUR0/.test(fen) && /Dernier appel : B – Galerie des Bocons/.test(fen));
+        await p.locator('.fenetre-topo button', { hasText: 'Afficher le trajet' }).click();
+        await p.waitForTimeout(300);
+        const fleches = await p.locator('.zone-topo svg line').count();
+        fen = await p.locator('.fenetre-topo').innerText();
+        controler(`4. Trajet de l'équipe 1 : ${fleches} flèches (E → A → B)`, fleches === 2 && /E – Porche[\s\S]*A – Cloaca[\s\S]*B – Galerie/.test(fen));
+        fs.mkdirSync(path.join(__dirname, 'sortie'), { recursive: true });
+        await p.screenshot({ path: path.join(__dirname, 'sortie', 'topo-trajet.png') });
+        await p.keyboard.press('Escape');
+        await p.waitForTimeout(200);
+        await p.locator('[data-marqueur-topo]', { hasText: '4 équipes' }).first().click();
+        await p.waitForTimeout(300);
+        fen = await p.locator('.fenetre-topo').innerText();
+        controler('4. Fenêtre du point phone A : les 4 équipes', ['Équipe 2', 'Équipe 3', 'Équipe 4', 'Équipe 5'].every(t => fen.includes(t)) && /Cloaca Maxima/.test(fen));
+        await p.screenshot({ path: path.join(__dirname, 'sortie', 'topo.png') });
+        await p.keyboard.press('Escape');
+
+        // 6. Deuxième topo (coupe) et affichage côte à côte
+        const coupe = Buffer.from(await p.evaluate(() => {
+            const c = document.createElement('canvas'); c.width = 900; c.height = 400;
+            const g = c.getContext('2d'); g.fillStyle = 'white'; g.fillRect(0, 0, 900, 400);
+            g.strokeStyle = '#444'; g.lineWidth = 8; g.beginPath(); g.moveTo(40, 60); g.lineTo(300, 200); g.lineTo(600, 220); g.lineTo(860, 320); g.stroke();
+            g.fillStyle = '#111'; g.font = 'bold 28px sans-serif'; g.fillText('COUPE', 380, 50);
+            return c.toDataURL('image/png').split(',')[1];
+        }), 'base64');
+        await p.locator('.zone-topo input[type="file"]').setInputFiles({ name: 'Coupe.png', mimeType: 'image/png', buffer: coupe });
+        await p.waitForFunction(() => document.querySelectorAll('.zone-topo button').length && [...document.querySelectorAll('.zone-topo button')].some(b => b.textContent.includes('Côte à côte')), null, { timeout: 20000 });
+        await b('Côte à côte').first().click();
+        await p.waitForTimeout(1000);
+        const vues = await p.locator('[data-vue-topo]').count();
+        await attendreEcriture(500);
+        s = lireSecours(dossier)[ID];
+        const idCoupe = s.topos.find(t => t.nom === 'Coupe').id, idPlan = s.topos.find(t => t.nom !== 'Coupe').id;
+        controler(`6. Côte à côte : ${vues} topos affichées (plan et coupe)`, vues === 2
+            && (await p.locator(`[data-vue-topo="${idPlan}"] [data-image-topo]`).count()) === 1 && (await p.locator(`[data-vue-topo="${idCoupe}"] [data-image-topo]`).count()) === 1);
+        await placer('A', 0.66, 0.55, idCoupe);
+        await attendreEcriture(800);
+        s = lireSecours(dossier)[ID];
+        const surCoupe = s.topos.find(t => t.id === idCoupe).positions, surPlan = s.topos.find(t => t.id === idPlan).positions;
+        controler('6. Point phone A placé sur la coupe, sa place sur le plan inchangée', !!surCoupe.A && !surCoupe.B && !!surPlan.A && Math.abs(surPlan.A.x - 0.77) < 0.02);
+        controler('6. Les 4 équipes de A sur les deux topos à la fois',
+            (await p.locator(`[data-vue-topo="${idPlan}"] [data-marqueur-topo]`, { hasText: '4 équipes' }).count()) === 1
+            && (await p.locator(`[data-vue-topo="${idCoupe}"] [data-marqueur-topo]`, { hasText: '4 équipes' }).count()) === 1);
+        await p.screenshot({ path: path.join(__dirname, 'sortie', 'topo-cote-a-cote.png') });
+
+        // 7. Double-clic sur la coupe : nouveau point phone créé et placé à cet endroit
+        const imgCoupe = await p.locator(`[data-vue-topo="${idCoupe}"] [data-image-topo]`).boundingBox();
+        await p.mouse.dblclick(imgCoupe.x + imgCoupe.width * 0.3, imgCoupe.y + imgCoupe.height * 0.4);
+        await p.waitForTimeout(400);
+        const fiche = p.locator('.fiche-creation-pp');
+        const lettreProposee = await fiche.locator('select').first().inputValue();
+        await fiche.locator('button', { hasText: 'Créer et placer' }).click();
+        await p.waitForTimeout(300);
+        const refusNom = (await fiche.innerText()).includes('Donnez un nom');
+        await fiche.locator('input').fill('Puits P40');
+        await fiche.locator('button', { hasText: 'Créer et placer' }).click();
+        await attendreEcriture(1000);
+        s = lireSecours(dossier)[ID];
+        const nouveau = s.pointsPhone.find(pp => pp.lettre === 'C');
+        const posC = s.topos.find(t => t.id === idCoupe).positions.C;
+        controler(`7. Double-clic : lettre ${lettreProposee} proposée, nom vide refusé, point phone C « ${nouveau && nouveau.nom} » créé sous terre et placé sur la coupe`,
+            lettreProposee === 'C' && refusNom && !!nouveau && nouveau.nom === 'Puits P40' && nouveau.typePP === 'souterre'
+            && !!posC && Math.abs(posC.x - 0.3) < 0.02 && Math.abs(posC.y - 0.4) < 0.02 && (await p.locator('.fiche-creation-pp').count()) === 0
+            && (await p.locator(`[data-vue-topo="${idCoupe}"] [data-pp-topo="C"]`).count()) === 1);
+    } finally {
+        if (app) await app.close().catch(() => {});
+        fs.rmSync(dossier, { recursive: true, force: true });
+    }
+    const ok = controles.length > 0 && controles.every(Boolean);
+    console.log(ok ? '\n✅ Onglet Topo conforme.' : '\n❌ Onglet Topo non conforme.');
+    process.exitCode = ok ? 0 : 1;
+})().catch(e => { console.error('❌', e); process.exit(1); });

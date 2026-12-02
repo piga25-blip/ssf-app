@@ -8,7 +8,7 @@
 //   main-courante.json  lignes de main courante, prochain numéro
 //   planning.json       planning, heure de début, nombre de jours
 //   equipes.json        équipes, n° d'équipe déjà utilisés
-//   points-phone.json   points phones
+//   points-phone.json   points phones, topographies (les images sont dans <données>/topos/)
 //   journal.log         une ligne par action, dans l'ordre (qui, quoi, quand)
 //   sauvegardes/        copies horodatées
 //
@@ -26,7 +26,7 @@ const PARTIES = {
     'main-courante.json': ['events', 'nextEventNumber'],
     'planning.json': ['planning', 'startHour', 'totalDays'],
     'equipes.json': ['teams', 'usedTeamNumbers'],
-    'points-phone.json': ['pointsPhone'],
+    'points-phone.json': ['pointsPhone', 'topos'],
 };
 const PARTIE_DE_CLE = {};
 Object.entries(PARTIES).forEach(([fichier, cles]) => cles.forEach(c => { PARTIE_DE_CLE[c] = fichier; }));
