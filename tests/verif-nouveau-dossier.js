@@ -13,7 +13,7 @@ const fs = require('fs');
 const os = require('os');
 const { _electron: electron } = require('playwright-core');
 const { attendreEcriture, lireSecours, ecrireSecours, fenetrePrincipale } = require('./outils-fichiers');
-const { chargerDonneesJS } = require('../serveur/moteur');
+const { chargerDonneesJS, creerMoteur } = require('../serveur/moteur');
 
 const RACINE = path.join(__dirname, '..');
 
@@ -23,8 +23,20 @@ const RACINE = path.join(__dirname, '..');
     const controler = (libelle, ok) => { controles.push(ok); console.log(`${ok ? '✅' : '❌'} ${libelle}`); };
     let app = null;
     try {
-        // ===== 1. « secours-courant » déjà rempli
         const { etatInitialDonnees } = chargerDonneesJS(RACINE);
+
+        // ===== 0. « secours-courant » qui ne contient que le réglage de la main courante : vidé, pas rangé
+        const dossier0 = fs.mkdtempSync(path.join(os.tmpdir(), 'ssf-nouveau0-'));
+        try {
+            ecrireSecours(dossier0, 'secours-courant', { ...etatInitialDonnees(8), mcConfigured: true, mcMode: 'principale' });
+            const moteur0 = creerMoteur({ racineApp: RACINE, racineDonnees: dossier0 });
+            const range0 = moteur0.rangerDossierDemarrage('secours-courant');
+            const restants = moteur0.lister().map(d => d.rescueId);
+            moteur0.fermer();
+            controler(`0. Rien de saisi : pas de dossier « Sans nom » (dossiers : ${restants.join(' | ') || 'aucun'})`, range0 === null && restants.length === 0);
+        } finally { fs.rmSync(dossier0, { recursive: true, force: true }); }
+
+        // ===== 1. « secours-courant » déjà rempli
         const ancien = {
             ...etatInitialDonnees(8),
             missionInfo: { typeSecours: 'exercice', nomCavite: 'Ancien Gouffre', commune: 'Avant', delaiAlerteOccupation: 360 },

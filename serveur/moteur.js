@@ -152,8 +152,12 @@ const creerMoteur = ({ racineApp, racineDonnees, delaiEcritureMs = 300, interval
             if (actif && actif.rescueId === idDemarrage) return null;
             if (!stockage.existe(idDemarrage)) return null;
             const charge = stockage.charger(idDemarrage, reducteurDonnees);
-            if (!charge || estVide(charge.donnees)) return null;
+            if (!charge) return null;
             const d = charge.donnees, info = d.missionInfo || {};
+            // Rien de saisi (au plus le réglage de la main courante, fait à l'ouverture) : pas de dossier « Sans nom »
+            const saisi = (d.masterSauveteursList || []).length || (d.events || []).length || (d.teams || []).length
+                || Object.keys(d.planning || {}).length || String(info.nomCavite || '').trim() || d.clotureInfo;
+            if (!saisi) { stockage.supprimer(idDemarrage); return null; }
             // Date du dossier : sa première ligne de main courante, sinon sa dernière modification
             const premiere = (d.events || []).map(e => e && e.isoTimestamp).filter(Boolean).sort()[0];
             const meta = stockage.lireMeta(idDemarrage) || {};
