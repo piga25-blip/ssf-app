@@ -107,10 +107,9 @@ const IMAGE = path.join(RACINE, 'Topo', 'Grotte du chateau de la roche.PNG');
             !!topo && topo.nom === 'Grotte du chateau de la roche' && topo.largeur > 0 && surDisque);
 
         // 2. Placement des points phone (fractions de l'image : entrée en bas à droite, A au milieu, B galerie des Bocons)
-        const placer = async (lettre, fx, fy) => {
-            await p.locator('.zone-topo div', { hasText: new RegExp('^' + lettre) }).filter({ has: p.locator('button', { hasText: 'Placer' }) }).last()
-                .locator('button', { hasText: 'Placer' }).click();
-            const img = await p.locator('[data-image-topo]').boundingBox();
+        const placer = async (lettre, fx, fy, idTopo) => {
+            await p.locator(`[data-pp-ligne="${lettre}"] [data-placer-topo${idTopo ? `="${idTopo}"` : ''}]`).first().click();
+            const img = await p.locator(idTopo ? `[data-vue-topo="${idTopo}"] [data-image-topo]` : '[data-image-topo]').first().boundingBox();
             await p.mouse.click(img.x + img.width * fx, img.y + img.height * fy);
             await p.waitForTimeout(400);
         };
@@ -147,6 +146,35 @@ const IMAGE = path.join(RACINE, 'Topo', 'Grotte du chateau de la roche.PNG');
         fen = await p.locator('.fenetre-topo').innerText();
         controler('4. Fenêtre du point phone A : les 4 équipes', ['Équipe 2', 'Équipe 3', 'Équipe 4', 'Équipe 5'].every(t => fen.includes(t)) && /Cloaca Maxima/.test(fen));
         await p.screenshot({ path: path.join(__dirname, 'sortie', 'topo.png') });
+        await p.keyboard.press('Escape');
+
+        // 6. Deuxième topo (coupe) et affichage côte à côte
+        const coupe = Buffer.from(await p.evaluate(() => {
+            const c = document.createElement('canvas'); c.width = 900; c.height = 400;
+            const g = c.getContext('2d'); g.fillStyle = 'white'; g.fillRect(0, 0, 900, 400);
+            g.strokeStyle = '#444'; g.lineWidth = 8; g.beginPath(); g.moveTo(40, 60); g.lineTo(300, 200); g.lineTo(600, 220); g.lineTo(860, 320); g.stroke();
+            g.fillStyle = '#111'; g.font = 'bold 28px sans-serif'; g.fillText('COUPE', 380, 50);
+            return c.toDataURL('image/png').split(',')[1];
+        }), 'base64');
+        await p.locator('.zone-topo input[type="file"]').setInputFiles({ name: 'Coupe.png', mimeType: 'image/png', buffer: coupe });
+        await p.waitForFunction(() => document.querySelectorAll('.zone-topo button').length && [...document.querySelectorAll('.zone-topo button')].some(b => b.textContent.includes('Côte à côte')), null, { timeout: 20000 });
+        await b('Côte à côte').first().click();
+        await p.waitForTimeout(1000);
+        const vues = await p.locator('[data-vue-topo]').count();
+        await attendreEcriture(500);
+        s = lireSecours(dossier)[ID];
+        const idCoupe = s.topos.find(t => t.nom === 'Coupe').id, idPlan = s.topos.find(t => t.nom !== 'Coupe').id;
+        controler(`6. Côte à côte : ${vues} topos affichées (plan et coupe)`, vues === 2
+            && (await p.locator(`[data-vue-topo="${idPlan}"] [data-image-topo]`).count()) === 1 && (await p.locator(`[data-vue-topo="${idCoupe}"] [data-image-topo]`).count()) === 1);
+        await placer('A', 0.66, 0.55, idCoupe);
+        await attendreEcriture(800);
+        s = lireSecours(dossier)[ID];
+        const surCoupe = s.topos.find(t => t.id === idCoupe).positions, surPlan = s.topos.find(t => t.id === idPlan).positions;
+        controler('6. Point phone A placé sur la coupe, sa place sur le plan inchangée', !!surCoupe.A && !surCoupe.B && !!surPlan.A && Math.abs(surPlan.A.x - 0.77) < 0.02);
+        controler('6. Les 4 équipes de A sur les deux topos à la fois',
+            (await p.locator(`[data-vue-topo="${idPlan}"] [data-marqueur-topo]`, { hasText: '4 équipes' }).count()) === 1
+            && (await p.locator(`[data-vue-topo="${idCoupe}"] [data-marqueur-topo]`, { hasText: '4 équipes' }).count()) === 1);
+        await p.screenshot({ path: path.join(__dirname, 'sortie', 'topo-cote-a-cote.png') });
     } finally {
         if (app) await app.close().catch(() => {});
         fs.rmSync(dossier, { recursive: true, force: true });
