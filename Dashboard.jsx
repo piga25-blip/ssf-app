@@ -1,6 +1,23 @@
 ﻿// ============================================
 // COMPOSANT SYNTHÈSE AFFECTATIONS
 // ============================================
+// Nom d'activité lisible quelle que soit sa couleur (demande du 02/12/2026 : le jaune était illisible
+// sur fond blanc) : pastille de la couleur de l'activité, texte noir sur les couleurs claires, blanc sur
+// les foncées ; couleurs gardées à l'impression
+const luminanceCouleur = (hex) => {
+    const m = String(hex || '').replace('#', '').match(/^([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i);
+    if (!m) return 1;
+    const [r, g, b] = m.slice(1).map(x => { const v = parseInt(x, 16) / 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); });
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+};
+const PastilleActivite = ({ activite, suite = '' }) => (
+    <span className="pastille-activite" style={{ background: activite.color, color: luminanceCouleur(activite.color) > 0.4 ? '#111827' : '#ffffff',
+        padding: '1px 8px', borderRadius: 6, fontWeight: 700, border: '1px solid rgba(0,0,0,.3)', display: 'inline-block', lineHeight: '20px',
+        WebkitPrintColorAdjust: 'exact', printColorAdjust: 'exact' }}>
+        {activite.name}{suite}
+    </span>
+);
+
 let SyntheseTab = ({
     masterSauveteursList, activeSauveteurIds, planning, totalDays, startHour, clotureInfo,
     teams = [], sauveteurPermanentNumbers = {},
@@ -307,10 +324,9 @@ let SyntheseTab = ({
                                             title={personnes.length ? 'Cliquer pour voir la liste des personnes' : ''}>
                                             <td 
                                                 className="px-3 py-2 font-semibold"
-                                                style={{ color: activity.color }}
                                             >
                                                 <span className="no-print text-gray-400 inline-block w-4">{personnes.length ? (deplie ? '▾' : '▸') : ''}</span>
-                                                {activity.name}
+                                                <PastilleActivite activite={activity} />
                                             </td>
                                             <td className="px-3 py-2 text-center font-bold">
                                                 {personnes.length}
@@ -392,9 +408,7 @@ let SyntheseTab = ({
                                             onChange={() => handleActivityToggle(activity.id)}
                                             className="w-4 h-4"
                                         />
-                                        <span style={{ color: activity.color }} className="font-semibold">
-                                            {activity.name}
-                                        </span>
+                                        <PastilleActivite activite={activity} />
                                     </label>
                                 ))}
                             </div>
@@ -410,9 +424,9 @@ let SyntheseTab = ({
                                     <div key={activity.id} className="mb-4">
                                         <h4 
                                             className="font-bold mb-2 pb-1 border-b-2"
-                                            style={{ color: activity.color, borderColor: activity.color }}
+                                            style={{ borderColor: activity.color }}
                                         >
-                                            {activity.name} ({sauveteurs.length})
+                                            <PastilleActivite activite={activity} suite={` (${sauveteurs.length})`} />
                                         </h4>
                                         <ul className="space-y-1 ml-4">
                                             {sauveteurs.map(sauv => (
@@ -1273,26 +1287,26 @@ let DashboardTab = ({
                 <div className="bg-white p-6 rounded-lg shadow-lg">
                     <h3 className="text-xl font-bold mb-4 text-blue-800">📊 Répartition des Activités</h3>
                     <div className="space-y-3">
-                        {ACTIVITIES.filter(a => a.id !== 'nondef').map(activity => {
+                        {ACTIVITIES.filter(a => a.id !== 'nondef' && a.id !== 'effacer').map(activity => {
                             const percentage = getActivityPercentage(activity.id);
                             const activityStats = stats.activites[activity.id];
                             
                             return (
                                 <div key={activity.id}>
                                     <div className="flex justify-between items-center mb-1">
-                                        <span className="font-semibold" style={{ color: activity.color }}>
-                                            {activity.name}
-                                        </span>
+                                        <PastilleActivite activite={activity} />
                                         <div className="text-sm font-bold">
                                             {activityStats?.count || 0} ({percentage}%)
                                         </div>
                                     </div>
                                     <div className="w-full bg-gray-200 rounded-full h-6">
                                         <div 
-                                            className="h-6 rounded-full flex items-center justify-end pr-2 text-white text-xs font-bold"
+                                            className="h-6 rounded-full flex items-center justify-end pr-2 text-xs font-bold"
                                             style={{ 
                                                 width: `${percentage}%`,
                                                 backgroundColor: activity.color,
+                                                color: luminanceCouleur(activity.color) > 0.4 ? '#111827' : '#ffffff', // lisible sur le jaune
+                                                border: percentage > 0 ? '1px solid rgba(0,0,0,.2)' : 'none',
                                                 minWidth: percentage > 0 ? '30px' : '0'
                                             }}
                                         >

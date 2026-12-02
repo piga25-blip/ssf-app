@@ -96,6 +96,15 @@ const ID = 'EXERCICE - Gouffre Synthese - 02-12-2026';
         await p.waitForTimeout(300);
         controler('Second clic : liste refermée', (await p.locator('.liste-activite-synthese').count()) === 0);
 
+        // Capture : activités en pastilles lisibles (tableau 1 et listes du tableau 2)
+        await b('Tout sélectionner').first().click();
+        await p.locator('.section-synthese tr', { hasText: 'Gestion - PC' }).first().click();
+        await p.waitForTimeout(300);
+        fs.mkdirSync(path.join(__dirname, 'sortie'), { recursive: true });
+        await p.locator('.zone-synthese').screenshot({ path: path.join(__dirname, 'sortie', 'synthese.png') });
+        controler('Activités affichées en pastilles de couleur', (await p.locator('.section-synthese .pastille-activite').count()) >= 15);
+        await p.locator('.section-synthese tr', { hasText: 'Gestion - PC' }).first().click();
+
         // Personne « non renseignée » : recopie proposée (mise à jour automatique décochée sur ce poste)
         const alerte = p.locator('.alerte-recopie-synthese');
         controler('Recopie proposée (1 personne sans activité, mise à jour automatique à activer)',
@@ -105,6 +114,16 @@ const ID = 'EXERCICE - Gouffre Synthese - 02-12-2026';
         const c2 = await comptes();
         controler(`Après la recopie : Repos sur site = ${c2['Repos sur site']}, plus de « non renseignée », proposition retirée`,
             c2['Repos sur site'] === '1' && !c2['Activité non renseignée'] && (await p.locator('.alerte-recopie-synthese').count()) === 0);
+
+        // Tableau de bord : activités en pastilles, pourcentage lisible sur le jaune
+        await b('Tableau de Bord').first().click();
+        await p.waitForTimeout(1000);
+        const nbPastilles = await p.locator('.pastille-activite').count();
+        const gestion = p.locator('.pastille-activite', { hasText: 'Gestion - PC' }).first();
+        const couleurTexte = await gestion.evaluate(el => getComputedStyle(el).color);
+        controler(`Tableau de bord : ${nbPastilles} activités en pastilles, « Gestion - PC » écrit en noir (${couleurTexte})`,
+            nbPastilles >= 15 && couleurTexte === 'rgb(17, 24, 39)' && !(await p.evaluate(() => document.body.innerText)).includes("Efface l'activité"));
+        await p.screenshot({ path: path.join(__dirname, 'sortie', 'tableau-de-bord.png') });
 
         // Mise à jour automatique cochée par défaut sur un poste où rien n'a été réglé
         await p.evaluate(() => localStorage.removeItem('ssf_planning_auto_propagate'));
