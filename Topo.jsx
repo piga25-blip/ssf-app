@@ -63,17 +63,18 @@ const topoStyleBouton = (style = {}) => ({ padding: '5px 10px', borderRadius: 6,
 // ============================================
 // UNE TOPO : image, zoom, points phone, équipes, fenêtre d'explication, trajet
 // ============================================
-let VueTopo = ({ topo, topos, choisirTopo, ppDe, equipes, minutesDepuis, events, trajet, setTrajet,
-    placement, placer, annulerPlacement, modifiable, actions, apresRetrait }) => {
+let VueTopo = ({ topo, topos, choisirTopo, pps, ppDe, equipes, minutesDepuis, events, trajet, setTrajet,
+    placement, placer, modifiable, actions, apresRetrait }) => {
     const [echelle, setEchelle] = useState(null);           // null : topo entière
     const [popup, setPopup] = useState(null);               // { type: 'equipe' | 'pp', cle }
+    const [creation, setCreation] = useState(null);         // nouveau point phone (double-clic) : { x, y, lettre, nom, type }
     const [renommage, setRenommage] = useState(null);       // nom en cours de saisie
     const [tailleZone, setTailleZone] = useState({ l: 900, h: 600 });
     const zoneRef = React.useRef(null);
     const glisse = React.useRef(null);
     const enPlacement = !!placement && placement.idTopo === topo.id;
 
-    useEffect(() => { setEchelle(null); setPopup(null); setRenommage(null); }, [topo.id]);
+    useEffect(() => { setEchelle(null); setPopup(null); setRenommage(null); setCreation(null); }, [topo.id]);
 
     // Place disponible (suivie quand la fenêtre change de taille) : la topo s'affiche en entier
     useEffect(() => {
@@ -113,7 +114,7 @@ let VueTopo = ({ topo, topos, choisirTopo, ppDe, equipes, minutesDepuis, events,
         return () => zone.removeEventListener('wheel', molette);
     });
     useEffect(() => {
-        const echap = (ev) => { if (ev.key === 'Escape') setPopup(null); };
+        const echap = (ev) => { if (ev.key === 'Escape') { setPopup(null); setCreation(null); } };
         window.addEventListener('keydown', echap);
         return () => window.removeEventListener('keydown', echap);
     }, []);
@@ -139,6 +140,62 @@ let VueTopo = ({ topo, topos, choisirTopo, ppDe, equipes, minutesDepuis, events,
             const x = (ev.clientX - r.left) / r.width, y = (ev.clientY - r.top) / r.height;
             if (x >= 0 && x <= 1 && y >= 0 && y <= 1) placer(x, y);
         } else if (!ev.target.closest('[data-marqueur-topo]')) setPopup(null);
+    };
+
+    // ===== Nouveau point phone par double-clic sur la topo (poste principal) =====
+    const LETTRES = Array.from({ length: 26 }, (_, i) => String.fromCharCode(65 + i));
+    const lettresPrises = pps.map(p => p.lettre);
+    const doubleClic = (ev) => {
+        if (!modifiable || placement || ev.target.closest('[data-marqueur-topo]')) return;
+        const r = ev.currentTarget.querySelector('[data-image-topo]').getBoundingClientRect();
+        const x = (ev.clientX - r.left) / r.width, y = (ev.clientY - r.top) / r.height;
+        if (x < 0 || x > 1 || y < 0 || y > 1) return;
+        setPopup(null);
+        setCreation({ x, y, lettre: LETTRES.find(l => !lettresPrises.includes(l)) || '', nom: '', type: 'souterre', erreur: null });
+    };
+    const creer = () => {
+        const c = creation;
+        if (!c.lettre) { setCreation({ ...c, erreur: 'Choisissez une lettre.' }); return; }
+        if (lettresPrises.includes(c.lettre)) { setCreation({ ...c, erreur: `Le point phone ${c.lettre} existe déjà.` }); return; }
+        if (!c.nom.trim()) { setCreation({ ...c, erreur: 'Donnez un nom au point phone (ex. : Base du P40).' }); return; }
+        // Création puis placement (le serveur applique les deux actions dans cet ordre)
+        if (actions.ajouterPointPhone(c.lettre, c.nom.trim(), c.type, '') === false) return;
+        actions.placerPointPhoneTopo(topo.id, c.lettre, c.x, c.y);
+        setCreation(null);
+    };
+    const ficheCreation = () => {
+        if (!creation) return null;
+        const p = enPx(creation), type = TOPO_TYPES_PP[creation.type];
+        const gauche = (p.x + 300 > Math.max(W, tailleZone.l)) ? Math.max(0, p.x - 290) : p.x + 24;
+        const champ = { border: '1px solid #d1d5db', borderRadius: 6, padding: '3px 6px', fontSize: 13 };
+        return (
+            <>
+                <div style={{ position: 'absolute', left: p.x - 14, top: p.y - 14, width: 28, height: 28, borderRadius: '50%', background: type.couleur, opacity: 0.6,
+                    border: '3px dashed white', boxShadow: `0 0 0 2px ${type.couleur}`, zIndex: 40, pointerEvents: 'none', color: 'white', fontWeight: 900,
+                    display: 'flex', alignItems: 'center', justifyContent: 'center' }}>{creation.lettre}</div>
+                <div data-marqueur-topo className="fiche-creation-pp" onMouseDown={(ev) => ev.stopPropagation()} onMouseUp={(ev) => ev.stopPropagation()} onDoubleClick={(ev) => ev.stopPropagation()}
+                    style={{ position: 'absolute', left: gauche, top: Math.max(0, p.y + 20), zIndex: 50, width: 270, background: 'white', borderRadius: 10,
+                        boxShadow: '0 8px 24px rgba(0,0,0,.35)', borderTop: `6px solid ${type.couleur}`, padding: '10px 12px', fontSize: 13, cursor: 'auto' }}>
+                    <button onClick={() => setCreation(null)} title="Annuler" style={{ float: 'right', fontSize: 18, lineHeight: '18px', color: '#6b7280', cursor: 'pointer' }}>×</button>
+                    <p style={{ fontWeight: 800, marginBottom: 6 }}>📞 Nouveau point phone ici</p>
+                    <div style={{ display: 'flex', gap: 6, marginBottom: 6 }}>
+                        <select value={creation.lettre} onChange={(ev) => setCreation({ ...creation, lettre: ev.target.value, erreur: null })} title="Lettre" style={{ ...champ, fontWeight: 800 }}>
+                            {LETTRES.map(l => <option key={l} value={l} disabled={lettresPrises.includes(l)}>{lettresPrises.includes(l) ? `${l} (prise)` : l}</option>)}
+                        </select>
+                        <input value={creation.nom} autoFocus placeholder="Nom (ex. : Base du P40)" onChange={(ev) => setCreation({ ...creation, nom: ev.target.value, erreur: null })}
+                            onKeyDown={(ev) => { if (ev.key === 'Enter') creer(); }} style={{ ...champ, flex: 1, minWidth: 0 }} />
+                    </div>
+                    <select value={creation.type} onChange={(ev) => setCreation({ ...creation, type: ev.target.value })} title="Type de lieu" style={{ ...champ, width: '100%', marginBottom: 6 }}>
+                        {['souterre', 'entree', 'sortie', 'surface', 'horssite'].map(t => <option key={t} value={t}>{TOPO_TYPES_PP[t].libelle}</option>)}
+                    </select>
+                    {creation.erreur && <p style={{ color: '#b91c1c', fontWeight: 700, marginBottom: 6 }}>{creation.erreur}</p>}
+                    <div style={{ display: 'flex', gap: 6, justifyContent: 'flex-end' }}>
+                        <button onClick={() => setCreation(null)} style={topoStyleBouton({ fontSize: 12 })}>Annuler</button>
+                        <button onClick={creer} style={topoStyleBouton({ fontSize: 12, background: '#15803d', color: 'white', borderColor: '#15803d' })}>✓ Créer et placer</button>
+                    </div>
+                </div>
+            </>
+        );
     };
 
     // ===== Marqueurs =====
@@ -331,7 +388,8 @@ let VueTopo = ({ topo, topos, choisirTopo, ppDe, equipes, minutesDepuis, events,
                     <button onClick={() => setEchelle(null)} title="Voir toute la topo" style={topoStyleBouton({ padding: '2px 8px' })}>⛶</button>
                 </span>
             </div>
-            <div ref={zoneRef} onMouseDown={appui} onMouseMove={deplacement} onMouseUp={relache} onMouseLeave={() => { glisse.current = null; }}
+            <div ref={zoneRef} onMouseDown={appui} onMouseMove={deplacement} onMouseUp={relache} onDoubleClick={doubleClic} onMouseLeave={() => { glisse.current = null; }}
+                title={modifiable && !placement ? 'Double-clic : nouveau point phone à cet endroit' : undefined}
                 style={{ position: 'relative', height: '70vh', overflow: 'auto', background: '#e5e7eb', borderRadius: 10,
                     border: enPlacement ? '3px solid #f59e0b' : '2px solid #9ca3af', cursor: enPlacement ? 'crosshair' : 'grab', userSelect: 'none' }}>
                 <div style={{ position: 'relative', width: W, height: H }}>
@@ -340,6 +398,7 @@ let VueTopo = ({ topo, topos, choisirTopo, ppDe, equipes, minutesDepuis, events,
                     {dessinTrajet()}
                     {Object.keys(positions).map(marqueurPP)}
                     {fenetre()}
+                    {ficheCreation()}
                 </div>
             </div>
         </div>
@@ -441,7 +500,7 @@ let TopoTab = ({ topos = [], pointsPhone = [], events = [], teams = [], masterSa
     const toposDePlacement = placement && topos.find(t => t.id === placement.idTopo);
     const dejaPlace = toposDePlacement && (toposDePlacement.positions || {})[placement.lettre];
     const vue = (topo, choisir) => (
-        <VueTopo key={topo.id} topo={topo} topos={topos} choisirTopo={choisir} ppDe={ppDe} equipes={equipes} minutesDepuis={minutesDepuis}
+        <VueTopo key={topo.id} topo={topo} topos={topos} choisirTopo={choisir} pps={pps} ppDe={ppDe} equipes={equipes} minutesDepuis={minutesDepuis}
             events={events} trajet={trajet} setTrajet={setTrajet} modifiable={modifiable} actions={actions}
             placement={placement} placer={(x, y) => { actions.placerPointPhoneTopo(topo.id, placement.lettre, x, y); setPlacement(null); }}
             apresRetrait={() => setPlacement(null)} />
@@ -564,7 +623,7 @@ let TopoTab = ({ topos = [], pointsPhone = [], events = [], teams = [], masterSa
                                     })}
                                 </div>
                             ))}
-                            {modifiable && <p style={{ marginTop: 4, fontSize: 11, color: '#6b7280' }}>📍 : placer sur la topo (puis clic sur l'image) ; ✔ : placé (clic pour déplacer ou retirer). Les points phone se créent dans « Points Phone ».</p>}
+                            {modifiable && <p style={{ marginTop: 4, fontSize: 11, color: '#6b7280' }}><strong>Double-clic sur la topo</strong> : nouveau point phone à cet endroit. 📍 : placer sur la topo (puis clic sur l'image) ; ✔ : placé (clic pour déplacer ou retirer).</p>}
                         </div>
                     </div>
                 </div>

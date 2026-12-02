@@ -175,6 +175,26 @@ const IMAGE = path.join(RACINE, 'Topo', 'Grotte du chateau de la roche.PNG');
             (await p.locator(`[data-vue-topo="${idPlan}"] [data-marqueur-topo]`, { hasText: '4 équipes' }).count()) === 1
             && (await p.locator(`[data-vue-topo="${idCoupe}"] [data-marqueur-topo]`, { hasText: '4 équipes' }).count()) === 1);
         await p.screenshot({ path: path.join(__dirname, 'sortie', 'topo-cote-a-cote.png') });
+
+        // 7. Double-clic sur la coupe : nouveau point phone créé et placé à cet endroit
+        const imgCoupe = await p.locator(`[data-vue-topo="${idCoupe}"] [data-image-topo]`).boundingBox();
+        await p.mouse.dblclick(imgCoupe.x + imgCoupe.width * 0.3, imgCoupe.y + imgCoupe.height * 0.4);
+        await p.waitForTimeout(400);
+        const fiche = p.locator('.fiche-creation-pp');
+        const lettreProposee = await fiche.locator('select').first().inputValue();
+        await fiche.locator('button', { hasText: 'Créer et placer' }).click();
+        await p.waitForTimeout(300);
+        const refusNom = (await fiche.innerText()).includes('Donnez un nom');
+        await fiche.locator('input').fill('Puits P40');
+        await fiche.locator('button', { hasText: 'Créer et placer' }).click();
+        await attendreEcriture(1000);
+        s = lireSecours(dossier)[ID];
+        const nouveau = s.pointsPhone.find(pp => pp.lettre === 'C');
+        const posC = s.topos.find(t => t.id === idCoupe).positions.C;
+        controler(`7. Double-clic : lettre ${lettreProposee} proposée, nom vide refusé, point phone C « ${nouveau && nouveau.nom} » créé sous terre et placé sur la coupe`,
+            lettreProposee === 'C' && refusNom && !!nouveau && nouveau.nom === 'Puits P40' && nouveau.typePP === 'souterre'
+            && !!posC && Math.abs(posC.x - 0.3) < 0.02 && Math.abs(posC.y - 0.4) < 0.02 && (await p.locator('.fiche-creation-pp').count()) === 0
+            && (await p.locator(`[data-vue-topo="${idCoupe}"] [data-pp-topo="C"]`).count()) === 1);
     } finally {
         if (app) await app.close().catch(() => {});
         fs.rmSync(dossier, { recursive: true, force: true });
