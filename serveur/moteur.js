@@ -144,6 +144,29 @@ const creerMoteur = ({ racineApp, racineDonnees, delaiEcritureMs = 300, interval
             if (actif && actif.rescueId === ancien) actif = { ...actif, rescueId: nouveau };
         },
 
+        // Au lancement, l'application démarre sur un dossier vide : si le dossier de démarrage
+        // (« secours-courant ») contient des données, il est rangé sous un nom à lui
+        // (« EXERCICE - Cavité - jj-mm-aaaa »), retrouvable dans « Rouvrir un dossier ». Rien n'est perdu.
+        // Renvoie le nouveau nom, ou null s'il n'y avait rien à ranger.
+        rangerDossierDemarrage(idDemarrage) {
+            if (actif && actif.rescueId === idDemarrage) return null;
+            if (!stockage.existe(idDemarrage)) return null;
+            const charge = stockage.charger(idDemarrage, reducteurDonnees);
+            if (!charge || estVide(charge.donnees)) return null;
+            const d = charge.donnees, info = d.missionInfo || {};
+            // Date du dossier : sa première ligne de main courante, sinon sa dernière modification
+            const premiere = (d.events || []).map(e => e && e.isoTimestamp).filter(Boolean).sort()[0];
+            const meta = stockage.lireMeta(idDemarrage) || {};
+            const quand = new Date(premiere || meta.majLe || Date.now());
+            const jour = isNaN(quand) ? new Date() : quand;
+            const date = String(jour.getDate()).padStart(2, '0') + '-' + String(jour.getMonth() + 1).padStart(2, '0') + '-' + jour.getFullYear();
+            const base = `${info.typeSecours === 'exercice' ? 'EXERCICE' : 'SECOURS'} - ${String(info.nomCavite || '').trim() || 'Sans nom'} - ${date}`;
+            let nom = base;
+            for (let n = 2; stockage.existe(nom) || fs.existsSync(path.join(stockage.racine, stockage.nomDossier(nom))); n++) nom = `${base} (${n})`;
+            stockage.renommer(idDemarrage, nom);
+            return nom;
+        },
+
         // Maintenance : suppression de tous les secours enregistrés
         toutSupprimer() {
             stockage.lister().forEach(d => this.supprimer(d.rescueId));

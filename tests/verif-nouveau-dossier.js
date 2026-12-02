@@ -5,7 +5,7 @@
 // s'il contenait des données (ex. un exercice importé), un nouvel exercice en recevait une copie.
 // 1. « secours-courant » déjà rempli (3 lignes, 2 sauveteurs) avant le lancement.
 // 2. Création d'un nouvel exercice → aucune ligne ni aucun sauveteur repris, infos du nouvel exercice.
-// 3. « secours-courant » garde ses données.
+// 3. Au lancement, « secours-courant » est rangé sous son nom avec toutes ses données (démarrage sur un dossier vide).
 // Utilisation : node tests/verif-nouveau-dossier.js
 
 const path = require('path');
@@ -44,6 +44,8 @@ const RACINE = path.join(__dirname, '..');
         await p.waitForFunction(() => document.querySelector('#root')?.children.length > 0, null, { timeout: 60000 });
         await p.waitForTimeout(1500);
         const b = (t) => p.locator('button:visible', { hasText: t });
+        const auDemarrage = await p.evaluate(() => document.body.innerText);
+        controler('1. Démarrage sur un dossier vide (aucune ligne de l’ancien dossier affichée)', !auDemarrage.includes('Ancienne ligne'));
 
         // ===== 2. Nouvel exercice (des dossiers existent : la fenêtre s'ouvre sur « Rouvrir un dossier »)
         await b('➕ Nouveau dossier').click();
@@ -68,10 +70,11 @@ const RACINE = path.join(__dirname, '..');
             !!neuf && neuf.events.length === 1 && neuf.events[0].evenement === 'Premiere ligne du nouvel exercice'
             && neuf.masterSauveteursList.length === 0 && !texte.includes('Ancienne ligne'));
 
-        // ===== 3. « secours-courant » intact
-        const courant = tous['secours-courant'];
-        controler('3. « secours-courant » garde ses données', !!courant && courant.events.length === 3 && courant.masterSauveteursList.length === 2
-            && courant.missionInfo.nomCavite === 'Ancien Gouffre');
+        // ===== 3. Ancien contenu de « secours-courant » rangé sous son nom, intact
+        const range = tous['EXERCICE - Ancien Gouffre - 21-11-2026'];
+        controler(`3. Ancien dossier rangé sous son nom, intact (dossiers : ${Object.keys(tous).join(' | ')})`, !!range && range.events.length === 3
+            && range.masterSauveteursList.length === 2 && range.missionInfo.nomCavite === 'Ancien Gouffre'
+            && !(tous['secours-courant'] && (tous['secours-courant'].events || []).length));
     } finally {
         if (app) await app.close().catch(() => {});
         fs.rmSync(dossier, { recursive: true, force: true });

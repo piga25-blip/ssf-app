@@ -149,6 +149,11 @@ app.whenReady().then(async () => {
   // Premier lancement de cette version : reprise des secours rangés dans la mémoire du navigateur
   const rapport = await reprendreMemoireNavigateur({ BrowserWindow, ipcMain, racineDonnees: app.getPath('userData'), moteur: moteurSSF });
   if (rapport) console.log(`Reprise des données : ${rapport.secours.length} secours repris, ${rapport.ignores.length} ignoré(s), ${rapport.erreurs.length} erreur(s)`);
+  // Démarrage sur un dossier vide : le contenu éventuel de « secours-courant » (DEFAULT_RESCUE_ID) est rangé sous son nom
+  try {
+    const range = moteurSSF.rangerDossierDemarrage('secours-courant');
+    if (range) console.log(`Dossier de démarrage rangé sous « ${range} »`);
+  } catch (e) { console.error('Rangement du dossier de démarrage impossible :', e.message); }
   canalSSF = creerCanal({ serveurHttp: serveurSSF.serveur, moteur: moteurSSF, jetonPrincipal: JETON_PRINCIPAL,
     versionApp: app.getVersion(), reseau, journalConsole: (m) => console.log(m),
     // Saisie de la main courante et des points phones sur les autres postes (réglage conservé)
