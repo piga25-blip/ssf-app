@@ -1505,6 +1505,11 @@
                             {/* ID Secours + infos mission + actions */}
                             <div className="mt-4 flex items-center gap-3 flex-wrap">
                                 <label className="font-semibold text-sm">ID Secours:</label>
+                                {/* Identifiant, infos, clôture : réservés à la fenêtre principale du poste maître
+                                    (autres postes et 2e écran : lecture seule ; le serveur refuse de toute façon) */}
+                                {!PILOTE ? (
+                                    <strong className="text-sm" title="Modifiable seulement sur le poste principal">{currentRescueId}</strong>
+                                ) : (<>
                                 <div className="flex items-center gap-1">
                                     <input 
                                         type="text"
@@ -1532,6 +1537,7 @@
                                     )}
                                 </div>
                                 <span className="text-xs text-gray-500">Actuel: <strong>{currentRescueId}</strong></span>
+                                </>)}
 
                                 {/* Infos mission + bouton modifier — toujours visible */}
                                 {missionInfo && missionInfo.nomCavite ? (
@@ -1541,7 +1547,7 @@
                                         </span>
                                         <span className="text-gray-700">— {missionInfo.nomCavite}</span>
                                         {missionInfo.commune && <span className="text-gray-500">({missionInfo.commune})</span>}
-                                        {!clotureInfo && (
+                                        {!clotureInfo && PILOTE && (
                                             <button
                                                 onClick={() => { setModifInfosSecours(true); setShowMissionInfoModal(true); }}
                                                 className="ml-1 text-blue-600 hover:text-blue-800 font-semibold"
@@ -1550,7 +1556,7 @@
                                         )}
                                     </div>
                                 ) : (
-                                    !clotureInfo && (
+                                    !clotureInfo && PILOTE && (
                                         <button
                                             onClick={() => setShowMissionInfoModal(true)}
                                             className="flex items-center gap-1 px-3 py-1 rounded-lg text-sm font-semibold text-blue-700 hover:bg-blue-50 border border-blue-300"
@@ -1566,12 +1572,12 @@
                                     <div className="flex items-center gap-2 px-3 py-2 rounded-lg" style={{background:'#1f2937',color:'#f9fafb'}}>
                                         <span className="font-bold text-sm">🔒 CLÔTURÉ</span>
                                         <span className="text-xs text-gray-300">{clotureInfo.dateHeure}</span>
-                                        <button
+                                        {PILOTE && <button
                                             onClick={() => { if (window.confirm('Rouvrir ce secours ? Les modifications seront de nouveau possibles.')) actions.rouvrirSecours(); }}
                                             className="ml-2 text-xs bg-gray-600 hover:bg-gray-500 px-2 py-1 rounded text-white"
-                                        >Réouvrir</button>
+                                        >Réouvrir</button>}
                                     </div>
-                                ) : (
+                                ) : PILOTE && (
                                     <button
                                         onClick={() => setShowClotureModal(true)}
                                         style={{backgroundColor:'#7f1d1d',color:'white',padding:'6px 14px',borderRadius:'8px',fontWeight:'700',fontSize:'13px',border:'none',cursor:'pointer'}}
@@ -1818,7 +1824,7 @@
                             <div className="p-6">
                                 {clotureInfo && (
                                     <div className="mb-4 px-4 py-2 rounded-lg text-sm font-semibold" style={{ background: '#1f2937', color: '#f9fafb' }}>
-                                        🔒 Secours clôturé le {clotureInfo.dateHeure} : consultation seule, plus aucune saisie. Les durées et alertes sont arrêtées à l'heure de clôture. Pour modifier, cliquez sur « Réouvrir » en haut.
+                                        🔒 Secours clôturé le {clotureInfo.dateHeure} : consultation seule, plus aucune saisie. Les durées et alertes sont arrêtées à l'heure de clôture. {PILOTE ? 'Pour modifier, cliquez sur « Réouvrir » en haut.' : 'Seul le poste principal peut le rouvrir.'}
                                     </div>
                                 )}
                                 {activeTab === 'maincourante' ? (
