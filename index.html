@@ -2116,8 +2116,10 @@
                                             if (generatedId === currentRescueId) {
                                                 actions.definirInfosSecours(infosSecours);
                                             } else {
-                                                // Nouveau dossier : créé par le serveur avec les données en cours,
-                                                // infos du secours comprises (appliquées ici seulement)
+                                                // Nouveau dossier : il part VIDE (sinon il recevait une copie du secours
+                                                // affiché, par exemple le dossier « secours-courant » ouvert au démarrage),
+                                                // avec ses infos ; appliqué ici seulement, le serveur le crée avec ces données
+                                                dispatchDonnees({ type: 'DOSSIER/REINITIALISER', valeurs: etatInitialDonnees(Math.max(0, new Date().getHours() - 1)) });
                                                 dispatchDonnees({ type: 'SECOURS/DEFINIR_INFOS', missionInfo: infosSecours });
                                             }
                                             setCurrentRescueId(generatedId);
