@@ -95,6 +95,30 @@ const ID = 'EXERCICE - Gouffre Synthese - 02-12-2026';
         await p.locator('.section-synthese tr', { hasText: 'Sous Terre' }).first().click();
         await p.waitForTimeout(300);
         controler('Second clic : liste refermée', (await p.locator('.liste-activite-synthese').count()) === 0);
+
+        // Personne « non renseignée » : recopie proposée (mise à jour automatique décochée sur ce poste)
+        const alerte = p.locator('.alerte-recopie-synthese');
+        controler('Recopie proposée (1 personne sans activité, mise à jour automatique à activer)',
+            (await alerte.count()) === 1 && /1 personne/.test(await alerte.innerText()) && (await alerte.locator('button', { hasText: 'Activer la mise à jour automatique' }).count()) === 1);
+        await alerte.locator('button', { hasText: 'Recopier la dernière activité connue' }).click();
+        await p.waitForTimeout(1500);
+        const c2 = await comptes();
+        controler(`Après la recopie : Repos sur site = ${c2['Repos sur site']}, plus de « non renseignée », proposition retirée`,
+            c2['Repos sur site'] === '1' && !c2['Activité non renseignée'] && (await p.locator('.alerte-recopie-synthese').count()) === 0);
+
+        // Mise à jour automatique cochée par défaut sur un poste où rien n'a été réglé
+        await p.evaluate(() => localStorage.removeItem('ssf_planning_auto_propagate'));
+        await p.reload();
+        await p.waitForFunction(() => document.querySelector('#root')?.children.length > 0, null, { timeout: 60000 });
+        await p.waitForTimeout(1500);
+        await p.getByText('Gouffre Synthese', { exact: false }).first().click();
+        await b('Rouvrir ce dossier').last().click();
+        await p.waitForTimeout(1500);
+        if (await mc.count()) { await mc.last().click(); await b('Confirmer et Démarrer').last().click(); await p.waitForTimeout(1000); }
+        await b('Planning').first().click();
+        await p.waitForTimeout(800);
+        const coche = await p.locator('label', { hasText: 'Mise à jour automatique du planning' }).locator('input[type="checkbox"]').isChecked();
+        controler('Mise à jour automatique du planning cochée par défaut', coche);
     } finally {
         if (app) await app.close().catch(() => {});
         fs.rmSync(dossier, { recursive: true, force: true });

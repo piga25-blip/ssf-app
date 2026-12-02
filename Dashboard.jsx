@@ -3,7 +3,8 @@
 // ============================================
 let SyntheseTab = ({
     masterSauveteursList, activeSauveteurIds, planning, totalDays, startHour, clotureInfo,
-    teams = [], sauveteurPermanentNumbers = {}
+    teams = [], sauveteurPermanentNumbers = {},
+    planningAutoPropagate, setPlanningAutoPropagate, onRecopierPlanning
 }) => {
     const totalSlots = getTotalSlots(totalDays, startHour);
     
@@ -81,6 +82,18 @@ let SyntheseTab = ({
 
     // Calculer le total de sauveteurs affectés (hors « non renseigné »)
     const totalAffectes = ACTIVITIES.reduce((sum, a) => sum + (affectations[a.id] || []).length, 0);
+    // Personnes sans activité au quart d'heure actuel ni au précédent : planning pas à jour.
+    // On propose la recopie (dernière activité connue) et la mise à jour automatique.
+    const [messageRecopie, setMessageRecopie] = useState(null);
+    const surQuartActuel = Math.floor(referenceTime / TIME_PER_SLOT) === Math.floor(getCurrentTimeInPlanning() / TIME_PER_SLOT);
+    const proposerRecopie = !clotureInfo && surQuartActuel && affectations.nonRenseigne.length > 0 && !!onRecopierPlanning;
+    const recopier = () => {
+        const n = onRecopierPlanning();
+        setMessageRecopie(n > 0 ? `🔄 Planning mis à jour : ${n} sauveteur(s) complété(s) avec leur dernière activité connue.`
+            : 'Aucune activité connue à recopier : ces personnes sont à placer à la main dans le planning.');
+        setTimeout(() => setMessageRecopie(null), 6000);
+    };
+
     // Activités du tableau (les deux valeurs techniques du planning ne sont pas des activités)
     const ACTIVITES_SYNTHESE = ACTIVITIES.filter(a => a.id !== 'nondef' && a.id !== 'effacer');
     // Équipe active d'un sauveteur
@@ -244,6 +257,29 @@ let SyntheseTab = ({
                         Heure de référence : {formatReferenceTimeAsInterval(referenceTime)}
                     </p>
                 </div>
+
+                {proposerRecopie && (
+                    <div className="no-print mb-4 p-3 rounded-lg border-l-4 border-orange-500 bg-orange-50 text-sm alerte-recopie-synthese">
+                        <p className="font-semibold text-orange-800">
+                            ⚠️ {affectations.nonRenseigne.length} personne(s) sans activité au quart d'heure actuel ni au précédent : le planning n'est pas à jour.
+                        </p>
+                        <div className="flex flex-wrap items-center gap-3 mt-2">
+                            <button onClick={recopier}
+                                className="px-3 py-1 rounded bg-orange-600 text-white font-semibold hover:bg-orange-700"
+                                title="Remplir les cases vides jusqu'au quart d'heure précédent avec la dernière activité connue de chacun">
+                                🔄 Recopier la dernière activité connue
+                            </button>
+                            {!planningAutoPropagate && setPlanningAutoPropagate && (
+                                <button onClick={() => setPlanningAutoPropagate(true)}
+                                    className="px-3 py-1 rounded bg-white border border-orange-500 text-orange-700 font-semibold hover:bg-orange-100"
+                                    title="Recopie automatique toutes les 15 min, sans fenêtre de confirmation (réglage aussi dans l'onglet Planning)">
+                                    Activer la mise à jour automatique du planning
+                                </button>
+                            )}
+                        </div>
+                    </div>
+                )}
+                {messageRecopie && <p className="no-print mb-4 text-sm font-semibold text-green-700">{messageRecopie}</p>}
 
                 <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
                     {/* Section 1: Synthèse Globale */}

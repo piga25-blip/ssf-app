@@ -751,7 +751,7 @@
                 fillStartCell, setFillStartCell,
                 fillPreviewCells, setFillPreviewCells,
                 sauveursAyantQuitte,
-                verifierEtPropagerAvantAction,
+                verifierEtPropagerAvantAction, recopierPlanningMaintenant,
                 planningAutoPropagate, setPlanningAutoPropagate
             } = usePlanning({
                 activeSauveteurIds,
@@ -1860,6 +1860,9 @@
                                         clotureInfo={clotureInfo}
                                         teams={teams}
                                         sauveteurPermanentNumbers={sauveteurPermanentNumbers}
+                                        planningAutoPropagate={planningAutoPropagate}
+                                        setPlanningAutoPropagate={setPlanningAutoPropagate}
+                                        onRecopierPlanning={recopierPlanningMaintenant}
                                         masterSauveteursList={masterSauveteursList}
                                         activeSauveteurIds={activeSauveteurIds}
                                         planning={planning}
