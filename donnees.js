@@ -828,6 +828,22 @@ const ACTIONS_DONNEES = {
 
 // Version utilisée par l'écran d'un poste : une action renvoyée par le serveur a déjà été acceptée
 // et s'applique sans erreur ; par sécurité, une erreur imprévue laisse l'écran intact.
+// Secours clôturé : plus aucune saisie, sauf « Réouvrir » et ce qui n'est pas une saisie (chargement,
+// remise à zéro de maintenance, réglage de la main courante à l'ouverture, réglage du partage,
+// numérotation automatique). Vérifié par le serveur à chaque action reçue (moteur.appliquer) et par
+// le poste avant l'envoi ; pas dans reducteurDonnees, qui sert aussi à relire les anciens journaux.
+const ACTIONS_APRES_CLOTURE = ['SECOURS/ROUVRIR', 'DOSSIER/CHARGER', 'DOSSIER/REINITIALISER', 'SECOURS/CONFIGURER_MC',
+    'SECOURS/REGLER_PARTAGE', 'SAUVETEURS/NUMEROTER_MANQUANTS'];
+const MESSAGE_SECOURS_CLOTURE = 'Secours clôturé : plus aucune saisie possible. Cliquez sur « Réouvrir » (en haut, à côté de « 🔒 CLÔTURÉ ») pour modifier.';
+const actionBloqueeParCloture = (etat, action) => !!(etat && etat.clotureInfo) && !!action && !ACTIONS_APRES_CLOTURE.includes(action.type);
+
+// Heure à laquelle les durées sont calculées : l'heure de clôture une fois le secours clôturé
+// (les calculs s'arrêtent), sinon l'heure actuelle
+const heureDeCalcul = (clotureInfo) => {
+    const t = clotureInfo && clotureInfo.isoTimestamp ? new Date(clotureInfo.isoTimestamp) : null;
+    return t && !isNaN(t) ? t : new Date();
+};
+
 const reducteurDonneesPoste = (etat, action) => {
     try { return reducteurDonnees(etat, action); }
     catch (e) { console.error('[donnees] action non appliquée sur ce poste :', action && action.type, e.message); return etat; }

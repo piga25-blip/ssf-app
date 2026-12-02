@@ -1,6 +1,6 @@
 const usePlanning = ({
     activeSauveteurIds,
-    planning, actions, startHour, totalDays,
+    planning, actions, startHour, totalDays, clotureInfo,
     onAutoPropagate
 }) => {
     const [selectedActivityId, setSelectedActivityId] = useState('nondef');
@@ -24,6 +24,7 @@ const usePlanning = ({
     useEffect(() => { onAutoPropagateRef.current = onAutoPropagate; }, [onAutoPropagate]);
 
     const verifierEtPropagerAvantAction = function() {
+        if (clotureInfo) return; // secours clôturé : le planning ne bouge plus
         const now = new Date();
         let minutesSinceStart = (now.getHours() * 60 + now.getMinutes()) - (startHour * 60);
         if (minutesSinceStart < 0) minutesSinceStart += 24 * 60;
@@ -76,6 +77,7 @@ const usePlanning = ({
     // Propagation automatique du planning (toutes les 15 minutes)
     useEffect(() => {
         if (activeSauveteurIds.length === 0) return;
+        if (clotureInfo) return; // secours clôturé : plus de recopie automatique
         const propagerAuto = () => {
             const now = new Date();
             let minutesSinceStart = (now.getHours() * 60 + now.getMinutes()) - (startHour * 60);
@@ -122,7 +124,7 @@ const usePlanning = ({
             intervalRef.current = setInterval(propagerAuto, 15 * 60000);
         }, msJusquAuProchain);
         return () => { clearTimeout(t); if (intervalRef.current) clearInterval(intervalRef.current); };
-    }, [activeSauveteurIds, planning, startHour, totalDays, planningAutoPropagate]);
+    }, [activeSauveteurIds, planning, startHour, totalDays, planningAutoPropagate, clotureInfo]);
 
     return {
         selectedActivityId, setSelectedActivityId,

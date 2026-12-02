@@ -786,7 +786,7 @@ let MainCouranteTab = ({
         if (event.fait) return 'done';
 
         const rappelDateTime = new Date(event.dateRappel + 'T' + event.heureRappel);
-        const diffMs = rappelDateTime - currentTime;
+        const diffMs = rappelDateTime - (clotureInfo ? heureDeCalcul(clotureInfo) : currentTime); // clôturé : arrêté à la clôture
         const diffMinutes = diffMs / (1000 * 60);
 
         if (diffMinutes < 0) return 'passed'; // Dépassée

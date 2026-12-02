@@ -2,13 +2,13 @@
 // COMPOSANT SYNTHÈSE AFFECTATIONS
 // ============================================
 let SyntheseTab = ({
-    masterSauveteursList, activeSauveteurIds, planning, totalDays, startHour
+    masterSauveteursList, activeSauveteurIds, planning, totalDays, startHour, clotureInfo
 }) => {
     const totalSlots = getTotalSlots(totalDays, startHour);
     
     // Calculer l'heure actuelle par rapport au planning
     const getCurrentTimeInPlanning = () => {
-        const now = new Date();
+        const now = heureDeCalcul(clotureInfo); // secours clôturé : heure de clôture
         const currentHour = now.getHours() + now.getMinutes() / 60;
         
         // Calculer combien d'heures se sont écoulées depuis startHour aujourd'hui
@@ -35,7 +35,7 @@ let SyntheseTab = ({
     // Initialiser à l'heure actuelle au montage
     useEffect(() => {
         setReferenceTime(getCurrentTimeInPlanning());
-    }, [totalSlots, startHour]);
+    }, [totalSlots, startHour, clotureInfo]);
 
     // Calculer les affectations à l'heure de référence
     const getAffectationsAtTime = () => {
@@ -403,7 +403,8 @@ let DashboardTab = ({
     teams,
     events,
     mcMode,
-    mcIdentifiant
+    mcIdentifiant,
+    clotureInfo
 }) => {
     const [showReportModal, setShowReportModal] = useState(false);
     const [alertThreshold, setAlertThreshold] = useState(6); // Heures
@@ -562,7 +563,7 @@ let DashboardTab = ({
         // Alertes équipes longue durée (seulement pour équipes actives)
         teams.filter(t => t.status !== 'dissolved').forEach(team => {
             const createdAt = new Date(team.createdAt);
-            const now = new Date();
+            const now = heureDeCalcul(clotureInfo); // secours clôturé : durée arrêtée à la clôture
             const heures = (now - createdAt) / (1000 * 60 * 60);
             
             if (heures >= alertThreshold) {

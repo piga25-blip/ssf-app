@@ -681,6 +681,12 @@
             connecteRef.current = connexion.connecte;
             const envoyerAction = useCallback((action) => {
                 const role = roleRef.current;
+                // Secours clôturé : plus de saisie jusqu'à « Réouvrir » (le serveur refuse aussi)
+                if (actionBloqueeParCloture(donneesRef.current, action)) {
+                    setNotification('🔒 ' + MESSAGE_SECOURS_CLOTURE);
+                    setTimeout(() => setNotification(null), 6000);
+                    return false;
+                }
                 // Autre poste coupé du poste principal : saisie bloquée jusqu'au retour de la connexion
                 // (décision 1) ; rien n'est mis en attente. Renvoie false quand l'action n'est pas
                 // envoyée : la fenêtre de saisie garde alors ce qui a été tapé
@@ -749,7 +755,7 @@
                 planningAutoPropagate, setPlanningAutoPropagate
             } = usePlanning({
                 activeSauveteurIds,
-                planning, actions, startHour, totalDays,
+                planning, actions, startHour, totalDays, clotureInfo,
                 onAutoPropagate: handleAutoPropagate
             });
 
@@ -771,7 +777,7 @@
                 alertSnoozedUntil,
                 getAlertStatusGlobal,
                 handleValidateAlertGlobal
-            } = useAlerts({ events, actions, actives: posteDeSaisie });
+            } = useAlerts({ events, actions, actives: posteDeSaisie && !clotureInfo });
 
             const [showModeReseau, setShowModeReseau] = useState(false);
 
@@ -1769,6 +1775,11 @@
 
                             {/* Contenu */}
                             <div className="p-6">
+                                {clotureInfo && (
+                                    <div className="mb-4 px-4 py-2 rounded-lg text-sm font-semibold" style={{ background: '#1f2937', color: '#f9fafb' }}>
+                                        🔒 Secours clôturé le {clotureInfo.dateHeure} : consultation seule, plus aucune saisie. Les durées et alertes sont arrêtées à l'heure de clôture. Pour modifier, cliquez sur « Réouvrir » en haut.
+                                    </div>
+                                )}
                                 {activeTab === 'maincourante' ? (
                                     <MainCouranteTab 
                                         events={events}
@@ -1812,6 +1823,7 @@
                                     />
                                 ) : activeTab === 'planning' ? (
                                     <PlanningTab 
+                                        clotureInfo={clotureInfo}
                                         actions={actions}
                                         masterSauveteursList={masterSauveteursList}
                                         activeSauveteurIds={activeSauveteurIds}
@@ -1845,6 +1857,7 @@
                                     />
                                 ) : activeTab === 'synthese' ? (
                                     <SyntheseTab 
+                                        clotureInfo={clotureInfo}
                                         masterSauveteursList={masterSauveteursList}
                                         activeSauveteurIds={activeSauveteurIds}
                                         planning={planning}
@@ -1853,6 +1866,7 @@
                                     />
                                 ) : activeTab === 'dashboard' ? (
                                     <DashboardTab 
+                                        clotureInfo={clotureInfo}
                                         masterSauveteursList={masterSauveteursList}
                                         activeSauveteurIds={activeSauveteurIds}
                                         planning={planning}

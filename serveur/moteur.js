@@ -22,7 +22,7 @@ const chargerDonneesJS = (racineApp) => {
         const getTotalSlots = (totalDays, startHour = 0) => Math.max(SLOTS_PER_HOUR, totalDays * SLOTS_PER_DAY - (startHour || 0) * SLOTS_PER_HOUR);
     `, contexte);
     vm.runInContext(fs.readFileSync(path.join(racineApp, 'donnees.js'), 'utf8'), contexte, { filename: 'donnees.js' });
-    return vm.runInContext('({ reducteurDonnees, etatInitialDonnees, CLES_DONNEES, idsUniques, ACTIONS_SAISIE_DISTANTE, indexCreneau, dateHeureFr, extraitPartenaire })', contexte);
+    return vm.runInContext('({ reducteurDonnees, etatInitialDonnees, CLES_DONNEES, idsUniques, ACTIONS_SAISIE_DISTANTE, indexCreneau, dateHeureFr, extraitPartenaire, actionBloqueeParCloture, MESSAGE_SECOURS_CLOTURE })', contexte);
 };
 
 // Secours sans aucune donnée saisie (rien à enregistrer)
@@ -30,7 +30,7 @@ const estVide = (d) => !(d.masterSauveteursList || []).length && !(d.events || [
     && !Object.keys(d.planning || {}).length && !(d.missionInfo && d.missionInfo.nomCavite) && !d.clotureInfo && !d.mcConfigured;
 
 const creerMoteur = ({ racineApp, racineDonnees, delaiEcritureMs = 300, intervalleSauvegardeMs = 30 * 60 * 1000 }) => {
-    const { reducteurDonnees, etatInitialDonnees, CLES_DONNEES, idsUniques, ACTIONS_SAISIE_DISTANTE, indexCreneau, dateHeureFr, extraitPartenaire } = chargerDonneesJS(racineApp);
+    const { reducteurDonnees, etatInitialDonnees, CLES_DONNEES, idsUniques, ACTIONS_SAISIE_DISTANTE, indexCreneau, dateHeureFr, extraitPartenaire, actionBloqueeParCloture, MESSAGE_SECOURS_CLOTURE } = chargerDonneesJS(racineApp);
     const stockage = creerStockage(racineDonnees);
     let actif = null;            // { rescueId, version, donnees }
     let partiesAEcrire = new Set();
@@ -122,6 +122,7 @@ const creerMoteur = ({ racineApp, racineDonnees, delaiEcritureMs = 300, interval
         // Applique une action nommée : journal d'abord, puis état, puis écriture (différée) des parties modifiées
         appliquer(action, origine = '') {
             if (!actif) throw new Error('Aucun secours ouvert');
+            if (actionBloqueeParCloture(actif.donnees, action)) throw new Error(MESSAGE_SECOURS_CLOTURE);
             const nouveau = reducteurDonnees(actif.donnees, action);   // erreur → action refusée, rien n'est écrit
             if (!actif.surDisque) { stockage.creer(actif.rescueId, actif.donnees); actif.surDisque = true; }
             const version = actif.version + 1;
