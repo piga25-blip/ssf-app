@@ -22,6 +22,7 @@ const { installerCorrecteur } = require('./serveur/correcteur');
 const { installerZoom } = require('./serveur/zoom');
 
 let mainWindow;
+let fenetreSecondaire = null; // seconde fenêtre du poste principal (2e écran), voir ouvrirFenetreSecondaire
 let serveurSSF = null; // { serveur, port, hote }
 let moteurSSF = null;  // données des secours (fichiers, journal)
 let canalSSF = null;   // canal temps réel avec les postes
@@ -51,6 +52,8 @@ function createWindow() {
   installerZoom(mainWindow);
   mainWindow.loadURL(`http://localhost:${serveurSSF.port}/index.html`);
   mainWindow.setMenuBarVisibility(false);
+  // La fenêtre du 2e écran se ferme avec la fenêtre principale
+  mainWindow.on('closed', () => { if (fenetreSecondaire && !fenetreSecondaire.isDestroyed()) fenetreSecondaire.close(); });
 }
 
 app.whenReady().then(async () => {
@@ -279,9 +282,45 @@ ipcMain.on('dictionnaire-ajouter', (event, noms) => {
   correcteurSSF.ajouterNoms(noms.filter(n => typeof n === 'string').slice(0, 5000));
 });
 
-// Jeton du poste principal, pour preload.js (uniquement la fenêtre de ce poste)
+// Jeton du poste principal, pour preload.js (uniquement les fenêtres de ce poste)
 ipcMain.on('get-jeton-sync', (event) => {
-  event.returnValue = (mainWindow && event.sender === mainWindow.webContents) ? JETON_PRINCIPAL : null;
+  const fenetreDuPoste = (mainWindow && event.sender === mainWindow.webContents)
+    || (fenetreSecondaire && !fenetreSecondaire.isDestroyed() && event.sender === fenetreSecondaire.webContents);
+  event.returnValue = fenetreDuPoste ? JETON_PRINCIPAL : null;
+});
+
+// Seconde fenêtre du poste principal (deux écrans, demande du 02/12/2026) : un ou plusieurs onglets
+// sur l'autre écran (ex. la topo). Elle suit le secours ouvert dans la fenêtre principale
+// (index.html?fenetre=2, voir FENETRE_SECONDAIRE dans hooks/useConnexion.js). Déjà ouverte :
+// l'onglet demandé y est affiché.
+function ouvrirFenetreSecondaire(onglet) {
+  if (fenetreSecondaire && !fenetreSecondaire.isDestroyed()) {
+    fenetreSecondaire.webContents.send('afficher-onglet', onglet);
+    if (fenetreSecondaire.isMinimized()) fenetreSecondaire.restore();
+    fenetreSecondaire.show(); fenetreSecondaire.focus();
+    return;
+  }
+  const { screen } = require('electron');
+  const ecranPrincipal = screen.getDisplayMatching(mainWindow.getBounds());
+  const autreEcran = screen.getAllDisplays().find(d => d.id !== ecranPrincipal.id);
+  const zone = (autreEcran || ecranPrincipal).workArea;
+  fenetreSecondaire = new BrowserWindow({
+    x: zone.x + (autreEcran ? 0 : 80), y: zone.y + (autreEcran ? 0 : 60),
+    width: autreEcran ? zone.width : Math.min(1300, zone.width - 80), height: autreEcran ? zone.height : Math.min(850, zone.height - 60),
+    minWidth: 800, minHeight: 500,
+    webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false },
+    title: 'Application SSF — 2e écran',
+  });
+  if (autreEcran) fenetreSecondaire.maximize();
+  installerCorrecteur(fenetreSecondaire, { Menu });
+  installerZoom(fenetreSecondaire);
+  fenetreSecondaire.setMenuBarVisibility(false);
+  fenetreSecondaire.loadURL(`http://localhost:${serveurSSF.port}/index.html?fenetre=2&onglet=${encodeURIComponent(onglet)}`);
+  fenetreSecondaire.on('closed', () => { fenetreSecondaire = null; });
+}
+ipcMain.on('ouvrir-fenetre-secondaire', (event, onglet) => {
+  if (!mainWindow || event.sender !== mainWindow.webContents) return;
+  ouvrirFenetreSecondaire(/^[a-z]{2,20}$/.test(String(onglet)) ? String(onglet) : 'topo');
 });
 
 // Version synchrone pour preload.js (disponible avant le chargement de la page)

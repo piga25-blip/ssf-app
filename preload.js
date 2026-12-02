@@ -21,5 +21,8 @@ contextBridge.exposeInMainWorld('electronAPI', {
   deconnecterBaseNationale: () => ipcRenderer.invoke('base-nationale-deconnecter'),
   ajouterAuDictionnaire: (noms) => ipcRenderer.send('dictionnaire-ajouter', noms),
   refocusWindow: () => ipcRenderer.send('refocus-window'),
+  // Deux écrans : onglet affiché dans la seconde fenêtre du poste principal
+  ouvrirFenetreSecondaire: (onglet) => ipcRenderer.send('ouvrir-fenetre-secondaire', onglet),
+  surAfficherOnglet: (cb) => ipcRenderer.on('afficher-onglet', (_, onglet) => cb(onglet)),
   unstickWindow: () => ipcRenderer.send('unstick-window'),
 });

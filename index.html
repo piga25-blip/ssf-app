@@ -639,7 +639,11 @@
         // COMPOSANT PRINCIPAL
         // ============================================
         const UnifiedSSFApp = () => {
-            const [activeTab, setActiveTab] = useState('maincourante');
+            const [activeTab, setActiveTab] = useState(ONGLET_INITIAL || 'maincourante');
+            // 2e écran : onglet demandé depuis la fenêtre principale
+            useEffect(() => {
+                if (FENETRE_SECONDAIRE && window.electronAPI && window.electronAPI.surAfficherOnglet) window.electronAPI.surAfficherOnglet((o) => setActiveTab(o));
+            }, []);
 
 
             const [currentRescueId, setCurrentRescueId] = useState(DEFAULT_RESCUE_ID);
@@ -675,7 +679,7 @@
             const connexion = useConnexion({
                 surEtat: (e) => {
                     dispatchDonnees({ type: 'DOSSIER/CHARGER', valeurs: e.donnees });
-                    if (!EST_POSTE_PRINCIPAL && e.rescueId) { setCurrentRescueId(e.rescueId); setTempRescueIdInput(e.rescueId); }
+                    if (!PILOTE && e.rescueId) { setCurrentRescueId(e.rescueId); setTempRescueIdInput(e.rescueId); }
                 },
                 surAction: (action, version, emetteur) => {
                     dispatchDonnees(action);
@@ -738,7 +742,7 @@
             const [showImportMcModal, setShowImportMcModal] = useState(false);
 
             // Informations de mission (saisies au démarrage)
-            const [showMissionInfoModal, setShowMissionInfoModal] = useState(EST_POSTE_PRINCIPAL); // consultation : pas de démarrage
+            const [showMissionInfoModal, setShowMissionInfoModal] = useState(PILOTE); // consultation, 2e écran : pas de démarrage
             // Fenêtre ouverte par « ✏️ Modifier » : on modifie les infos du secours en cours, sans
             // changer de dossier ni repasser par le choix du mode
             const [modifInfosSecours, setModifInfosSecours] = useState(false);
@@ -793,7 +797,7 @@
                 alertSnoozedUntil,
                 getAlertStatusGlobal,
                 handleValidateAlertGlobal
-            } = useAlerts({ events, actions, actives: posteDeSaisie && !clotureInfo });
+            } = useAlerts({ events, actions, actives: posteDeSaisie && !clotureInfo && !FENETRE_SECONDAIRE });
 
             const [showModeReseau, setShowModeReseau] = useState(false);
 
@@ -843,7 +847,7 @@
             // Ouverture du secours sur le serveur (poste principal) ; le serveur renvoie son état. Un
             // secours qui n'existe pas encore est créé avec les données en cours (comme avant).
             useEffect(() => {
-                if (!EST_POSTE_PRINCIPAL) return;
+                if (!PILOTE) return; // la fenêtre du 2e écran suit le secours ouvert dans la fenêtre principale
                 if (isRenaming.current) {
                     isRenaming.current = false;
                     return; // Ne pas recharger — on vient juste de renommer
@@ -855,7 +859,7 @@
 
             // Attribuer un n° permanent aux sauveteurs actifs qui n'en ont pas (anciens dossiers)
             useEffect(() => {
-                if (EST_POSTE_PRINCIPAL && activeSauveteurIds.some(id => !sauveteurPermanentNumbers[id])) actions.numeroterSauveteursManquants();
+                if (PILOTE && activeSauveteurIds.some(id => !sauveteurPermanentNumbers[id])) actions.numeroterSauveteursManquants();
             }, [activeSauveteurIds]);
 
 
@@ -1011,7 +1015,7 @@
                 if (autoSaveInterval === 0) return; // 0 = désactivé
                 // Autres postes : aucune copie complète gardée sur l'appareil (données personnelles, B7) ;
                 // les sauvegardes sont faites par le serveur du poste principal
-                if (!EST_POSTE_PRINCIPAL) return;
+                if (!PILOTE) return;
                 const ms = autoSaveInterval * 60 * 1000;
                 const timer = setInterval(performAutoSave, ms);
                 return () => clearInterval(timer);
@@ -1647,6 +1651,21 @@
                                 >
                                     📈 Tableau de Bord
                                 </button>
+                                {/* Deux écrans : l'onglet affiché s'ouvre dans une seconde fenêtre (sur l'autre écran s'il y en a un) */}
+                                {PILOTE && window.electronAPI && window.electronAPI.ouvrirFenetreSecondaire && (
+                                    <button onClick={() => window.electronAPI.ouvrirFenetreSecondaire(activeTab)}
+                                        title="Afficher cet onglet dans une seconde fenêtre, sur l'autre écran (chaque fenêtre peut ensuite afficher l'onglet de son choix)"
+                                        style={{ marginLeft: 'auto', alignSelf: 'center', marginRight: 8, padding: '6px 12px', borderRadius: 8, fontWeight: 700, fontSize: 13,
+                                            background: '#0f766e', color: 'white', border: 'none', cursor: 'pointer', whiteSpace: 'nowrap' }}>
+                                        🖥️ Sur l'autre écran
+                                    </button>
+                                )}
+                                {FENETRE_SECONDAIRE && (
+                                    <span title="Cette fenêtre suit le secours ouvert dans la fenêtre principale" style={{ marginLeft: 'auto', alignSelf: 'center', marginRight: 8,
+                                        padding: '4px 10px', borderRadius: 8, fontWeight: 700, fontSize: 13, background: '#ccfbf1', color: '#0f766e', whiteSpace: 'nowrap' }}>
+                                        🖥️ 2e écran
+                                    </span>
+                                )}
                             </div>
 
                             {/* Barre d'outils commune */}
@@ -2110,7 +2129,7 @@
                             return <ReposRootModal />;
                         })()}
 
-                        {EST_POSTE_PRINCIPAL && (!mcConfigured || showMcConfigModal) && (
+                        {PILOTE && (!mcConfigured || showMcConfigModal) && (
                             <ModalErrorBoundary onClose={() => mcConfigured && setShowMcConfigModal(false)}>
                                 <McConfigModal
                                     mcMode={mcMode}

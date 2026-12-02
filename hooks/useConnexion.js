@@ -11,6 +11,13 @@
 // Ce poste est-il le poste principal ? (jeton fourni par preload.js à la seule fenêtre Electron)
 const JETON_PRINCIPAL = (window.electronAPI && window.electronAPI.jetonPrincipal) || null;
 const EST_POSTE_PRINCIPAL = !!JETON_PRINCIPAL;
+// Seconde fenêtre du poste principal (2e écran, index.html?fenetre=2) : mêmes droits, mais elle SUIT le
+// secours ouvert dans la fenêtre principale ; seule la fenêtre principale (PILOTE) ouvre les secours,
+// pose les questions de démarrage et fait les traitements automatiques (planning, rappels, sauvegardes)
+const FENETRE_SECONDAIRE = EST_POSTE_PRINCIPAL && new URLSearchParams(window.location.search).get('fenetre') === '2';
+const PILOTE = EST_POSTE_PRINCIPAL && !FENETRE_SECONDAIRE;
+// Onglet demandé à l'ouverture de la seconde fenêtre (?onglet=topo)
+const ONGLET_INITIAL = (FENETRE_SECONDAIRE && new URLSearchParams(window.location.search).get('onglet')) || null;
 
 // Autre poste (lot 4) : identifiant permanent de ce poste (rôle choisi pour lui sur le poste principal)
 // et code de session (saisi, ou lu dans l'adresse du code QR « ?code=… », puis retiré de l'adresse)
@@ -56,7 +63,7 @@ const useConnexion = ({ surEtat, surAction, surRefus }) => {
         let ferme = false, delai = 1000, minuterie = null;
         const connecter = () => {
             const proto = window.location.protocol === 'https:' ? 'wss' : 'ws';
-            const params = JETON_PRINCIPAL ? 'jeton=' + encodeURIComponent(JETON_PRINCIPAL)
+            const params = JETON_PRINCIPAL ? 'jeton=' + encodeURIComponent(JETON_PRINCIPAL) + (FENETRE_SECONDAIRE ? '&fenetre=2' : '')
                 : 'poste=' + encodeURIComponent(ID_POSTE) + '&code=' + encodeURIComponent(lireCodeSession());
             let codeDemande = false;
             const ws = new WebSocket(`${proto}://${window.location.host}/canal?${params}`);
@@ -80,7 +87,8 @@ const useConnexion = ({ surEtat, surAction, surRefus }) => {
                         setRole(msg.role); setVersionServeur(msg.versionApp); setMonNom(msg.nom || null);
                         if (versionInitiale.current === null) versionInitiale.current = msg.versionApp;
                         else if (msg.versionApp !== versionInitiale.current) setVersionChangee(true);
-                        if (msg.actif && msg.role !== 'principal' && r.surEtat) r.surEtat(msg.actif);
+                        // Autres postes et fenêtre du 2e écran : secours en cours reçu à la connexion
+                        if (msg.actif && (msg.role !== 'principal' || FENETRE_SECONDAIRE) && r.surEtat) r.surEtat(msg.actif);
                         break;
                     case 'etat': if (r.surEtat) r.surEtat(msg); break;
                     case 'action': if (r.surAction) r.surAction(msg.action, msg.version, msg.emetteur); break;

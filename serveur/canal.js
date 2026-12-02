@@ -68,7 +68,8 @@ const creerCanal = ({ serveurHttp, moteur, jetonPrincipal, versionApp, reseau = 
             return;
         }
         const role = estPrincipal ? 'principal' : estPartenaire ? 'partenaire' : roleDistant(idPoste);
-        postes.set(ws, { nom: estPrincipal ? 'Poste principal' : (estPartenaire ? 'Partenaire ' : 'Poste ') + adresse, role, adresse, idPoste, depuis: new Date().toISOString() });
+        const nomPrincipal = url.searchParams.get('fenetre') === '2' ? 'Poste principal (2e écran)' : 'Poste principal';
+        postes.set(ws, { nom: estPrincipal ? nomPrincipal : (estPartenaire ? 'Partenaire ' : 'Poste ') + adresse, role, adresse, idPoste, depuis: new Date().toISOString() });
         envoyer(ws, { type: 'bienvenue', role, versionApp, actif: estPartenaire ? null : etatActif(), nom: postes.get(ws).nom });
         if (estPartenaire) diffuserExtrait();
         if (role === 'principal' && reseau) envoyer(ws, { type: 'reseau', ...reseau.infos() });

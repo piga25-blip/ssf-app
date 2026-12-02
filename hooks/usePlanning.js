@@ -133,7 +133,7 @@ const usePlanning = ({
             }
         };
         // Recopie automatique : faite par le poste principal seulement
-        if (!EST_POSTE_PRINCIPAL) return;
+        if (!PILOTE) return;
         const now = new Date();
         const msEcoules = (now.getMinutes() % 15) * 60000 + now.getSeconds() * 1000 + now.getMilliseconds();
         const msJusquAuProchain = 15 * 60000 - msEcoules;
