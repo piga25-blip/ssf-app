@@ -362,6 +362,15 @@ const base = () => {
     verifier('Secours : réglage du partage avec les partenaires', JSON.stringify(e.missionInfo.partagePartenaires) === '{"categories":["intendance","secours"]}' && e.missionInfo.nomCavite === 'Test');
     e = appliquer(e, { type: 'SECOURS/DEFINIR_INFOS', missionInfo: { typeSecours: 'exercice', nomCavite: 'Test 2', commune: 'Ici', delaiAlerteOccupation: 360 } });
     verifier('Secours : réglage du partage gardé quand les infos changent', e.missionInfo.nomCavite === 'Test 2' && e.missionInfo.partagePartenaires.categories.length === 2);
+    e = appliquer(e, { type: 'SECOURS/REGLER_PARTAGE', topo: true });
+    verifier('Secours : onglet Topo partagé, catégories inchangées', e.missionInfo.partagePartenaires.topo === true && e.missionInfo.partagePartenaires.categories.join() === 'intendance,secours');
+    e = appliquer(e, { type: 'SECOURS/REGLER_PARTAGE', categories: ['secours'] });
+    verifier('Secours : catégories changées, partage de la topo gardé', e.missionInfo.partagePartenaires.topo === true && e.missionInfo.partagePartenaires.categories.join() === 'secours');
+    e = appliquer(e, { type: 'SECOURS/REGLER_PARTAGE', topo: false });
+    verifier('Secours : onglet Topo plus partagé', !e.missionInfo.partagePartenaires.topo);
+    let erreurPartage = null;
+    try { reducteurDonnees(e, { type: 'SECOURS/REGLER_PARTAGE', topo: 'oui' }); } catch (x) { erreurPartage = x.message; }
+    verifier('Secours : réglage du partage invalide refusé', /invalide/.test(erreurPartage || ''));
     let erreur2 = null;
     try { reducteurDonnees(e, { type: 'ACTION/INEXISTANTE' }); } catch (x) { erreur2 = x.message; }
     verifier('Action inconnue refusée', /Action inconnue/.test(erreur2 || ''));

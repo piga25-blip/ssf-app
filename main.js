@@ -173,6 +173,13 @@ app.whenReady().then(async () => {
       definirRole: (idPoste, role) => { reglages.rolesPostes[idPoste] = role; enregistrerReglages(); },
       codePartenaire: () => reglages.codePartenaire,
       changerCodePartenaire: () => { reglages.codePartenaire = nouveauCodePartenaire(); enregistrerReglages(); },
+      // Nouveau dossier : nouveaux codes (un appareil d'un secours précédent n'a plus accès)
+      nouveauxCodes: () => {
+        do { reglages.codeSession = nouveauCode(); } while (reglages.codeSession === reglages.codePartenaire);
+        reglages.codePartenaire = nouveauCodePartenaire();
+        reglages.rolesPostes = {};
+        enregistrerReglages();
+      },
     } });
   console.log(`Serveur SSF : http://localhost:${serveurSSF.port}`);
   createWindow();

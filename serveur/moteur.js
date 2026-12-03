@@ -102,7 +102,7 @@ const creerMoteur = ({ racineApp, racineDonnees, delaiEcritureMs = 300, interval
             if (!charge) {
                 const donnees = { ...initial };
                 if (donneesSiNouveau) CLES_DONNEES.forEach(c => { if (donneesSiNouveau[c] !== undefined) donnees[c] = donneesSiNouveau[c]; });
-                actif = { rescueId, version: 0, donnees, surDisque: false };
+                actif = { rescueId, version: 0, donnees, surDisque: false, nouveau: true }; // nouveau : créé par cette ouverture
                 if (!estVide(donnees)) { stockage.creer(rescueId, donnees); actif.surDisque = true; }
             } else {
                 // Données manquantes (anciens dossiers) : valeurs d'un secours neuf

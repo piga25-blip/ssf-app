@@ -169,6 +169,9 @@ let ModeReseauModal = ({ connexion, onClose }) => {
                                         <button onClick={() => { if (window.confirm('Changer le code de session ? Tous les autres postes seront déconnectés et devront saisir le nouveau code.')) connexion.envoyer({ type: 'changerCode' }); }}
                                             className="text-sm bg-gray-700 hover:bg-gray-600 px-3 py-1 rounded">Changer le code</button>
                                     </div>
+                                    <p className="text-xs text-gray-600 mb-3">
+                                        Nouveaux codes (session et partenaire) à chaque nouveau dossier : les appareils d’un secours précédent n’ont plus accès.
+                                    </p>
                                     <p className="font-semibold mb-2">Adresse à saisir dans le navigateur des autres postes :</p>
                                     {reseau.adresses.length === 0 ? (
                                         <p className="text-red-600 text-sm">⚠️ Aucun réseau détecté sur ce poste. Branchez-le au réseau local (câble ou Wi-Fi).</p>

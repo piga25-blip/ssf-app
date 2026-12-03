@@ -12,7 +12,7 @@
 //    la retire.
 // 6. Code partenaire saisi sur la page de l'application : redirection vers l'extrait.
 // 7. Document « Extrait pour un partenaire » : mêmes lignes, destinataire indiqué.
-// 8. Code de session sur la page partenaire : application complète (pas l'extrait).
+// 8. Code de session sur la page partenaire (dans l'adresse ou gardé par l'appareil) : refusé, code partenaire demandé.
 // Utilisation : node tests/verif-partage-partenaires.js
 
 const path = require('path');
@@ -156,13 +156,27 @@ const NAVIGATEUR = path.join(__dirname, 'aides', 'navigateur');
         controler('6. Code partenaire saisi sur la page de l\'application : page de l\'extrait, sans l\'application',
             autre.url().includes('partenaire.html') && t.includes('Victime localisee') && !t.includes('Paul Confidentiel') && !t.includes('Repas chauds'));
 
-        // ===== 8. Code de session sur la page partenaire : application complète
+        // ===== 8. Code de session sur la page partenaire : refusé, jamais l'application complète
         const membre = await navigateur(dossiers[3], `${adresse}/partenaire.html?code=${code}`);
         await membre.waitForTimeout(3000);
-        await pret(membre).catch(() => {});
-        await membre.waitForTimeout(1500);
         t = await texte(membre);
-        controler('8. Code de session sur la page partenaire : application complète', !membre.url().includes('partenaire.html') && t.includes('Repas chauds'));
+        controler('8. Code de session sur la page partenaire : refusé (code partenaire demandé), pas l\'application',
+            membre.url().includes('partenaire.html') && t.includes('pas le code partenaire') && !t.includes('Repas chauds')
+            && (await membre.locator('#root').count()) === 0);
+        // Appareil qui a gardé le code de session (poste du réseau auparavant) : la page partenaire
+        // tapée à la main ne s'en sert pas
+        await membre.evaluate((c) => { localStorage.setItem('ssf_code_session', c); localStorage.removeItem('ssf_code_partenaire'); }, code);
+        await membre.goto(`${adresse}/partenaire.html`);
+        await membre.waitForTimeout(2500);
+        t = await texte(membre);
+        controler('8. Code de session gardé par l\'appareil : la page partenaire demande le code partenaire',
+            membre.url().includes('partenaire.html') && (await membre.locator('#fenetre-code').isVisible()) && !t.includes('Repas chauds') && !t.includes('Victime localisee'));
+        // Puis le code partenaire saisi : l'extrait
+        await membre.locator('#saisie-code').fill(codeP);
+        await membre.locator('#valider-code').click();
+        await membre.waitForTimeout(2500);
+        t = await texte(membre);
+        controler('8. Code partenaire saisi ensuite : extrait seulement', t.includes('Victime localisee') && !t.includes('Repas chauds'));
     } finally {
         if (wsBrut) wsBrut.close();
         for (const x of apps.reverse()) await x.close().catch(() => {});
