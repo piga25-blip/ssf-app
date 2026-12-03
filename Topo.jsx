@@ -10,6 +10,8 @@
 // - Clic sur une équipe ou un point phone : petite fenêtre d'explication ; trajet de l'équipe.
 // - Deux topos côte à côte (plan et coupe), chacune avec son zoom : équipes et trajet sur les deux.
 // Les durées s'arrêtent à l'heure de clôture (heureDeCalcul, donnees.js).
+// - Aussi affiché sur les postes partenaires (partenaire.html) si le poste principal partage l'onglet
+//   Topo : équipes sans les noms des sauveteurs (nbMembres), consultation seule.
 
 const TOPO_COULEURS_EQUIPES = ['#2563eb', '#dc2626', '#059669', '#d97706', '#7c3aed', '#db2777', '#0891b2', '#65a30d',
     '#ea580c', '#4f46e5', '#0d9488', '#be123c', '#0284c7', '#a16207', '#9333ea'];
@@ -279,7 +281,9 @@ let VueTopo = ({ topo, topos, choisirTopo, pps, ppDe, equipes, minutesDepuis, ev
                     <p style={{ fontWeight: 800, fontSize: 15, color: eq.couleur }}>👥 {eq.nom}</p>
                     {eq.equipe.mission && <p><strong>Mission :</strong> {eq.equipe.mission}{eq.equipe.typeMission ? ` (${eq.equipe.typeMission})` : ''}</p>}
                     {eq.chef && <p><strong>Chef :</strong> {eq.chef}</p>}
-                    <p><strong>Membres ({eq.membres.length}) :</strong> {eq.membres.join(', ') || '—'}</p>
+                    {eq.membres.length > 0 || eq.nbMembres === 0
+                        ? <p><strong>Membres ({eq.membres.length}) :</strong> {eq.membres.join(', ') || '—'}</p>
+                        : <p><strong>Membres :</strong> {eq.nbMembres}</p>}
                     {eq.dernier ? (
                         <div style={{ marginTop: 6, padding: '6px 8px', borderRadius: 6, background: '#f3f4f6', borderLeft: `4px solid ${etat.couleur}` }}>
                             <p><strong>📞 Dernier appel :</strong> {eq.dernier.lettre}{pp.nom ? ' – ' + pp.nom : ''} à {topoHeure(eq.dernier.ts)}</p>
@@ -320,7 +324,7 @@ let VueTopo = ({ topo, topos, choisirTopo, pps, ppDe, equipes, minutesDepuis, ev
                 {derniers.length > 0 && (
                     <div style={{ marginTop: 8 }}>
                         <p style={{ fontWeight: 700 }}>Derniers messages :</p>
-                        {derniers.map(ev => <p key={ev.id} style={{ fontSize: 12, color: '#374151' }}>{topoHeure(topoHorodatage(ev))}{ev.equipe ? ` · ${ev.equipe}` : ''} — {(ev.evenement || '').slice(0, 90)}{(ev.evenement || '').length > 90 ? '…' : ''}</p>)}
+                        {derniers.map(ev => <p key={ev.id} style={{ fontSize: 12, color: '#374151' }}>{topoHeure(topoHorodatage(ev))}{ev.equipe ? ` · ${ev.equipe}` : ''} — {(ev.evenement || '📞 appel').slice(0, 90)}{(ev.evenement || '').length > 90 ? '…' : ''}</p>)}
                     </div>
                 )}
             </div>
@@ -467,8 +471,10 @@ let TopoTab = ({ topos = [], pointsPhone = [], events = [], teams = [], masterSa
             const der = etapes[etapes.length - 1];
             if (der && der.lettre === a.lettre) { der.fin = a.ts; der.nb++; } else etapes.push({ lettre: a.lettre, debut: a.ts, fin: a.ts, nb: 1 });
         });
+        // Postes partenaires : nombre de membres seulement (nbMembres), jamais leurs noms
         const membres = (t.members || []).map(id => (masterSauveteursList.find(s => s.id === id) || {}).name || id);
-        return { nom: t.name, equipe: t, couleur: topoCouleurEquipe(t.name, i), membres, chef: membres[0] || '', dernier: appels[appels.length - 1] || null, etapes };
+        const nbMembres = t.members ? membres.length : (t.nbMembres || 0);
+        return { nom: t.name, equipe: t, couleur: topoCouleurEquipe(t.name, i), membres, nbMembres, chef: membres[0] || '', dernier: appels[appels.length - 1] || null, etapes };
     }), [teams, events, masterSauveteursList]);
     const minutesDepuis = (eq) => eq.dernier ? Math.max(0, (maintenant - eq.dernier.ts) / 60000) : null;
     const placeSur = (lettre) => affichees.some(t => (t.positions || {})[lettre]);

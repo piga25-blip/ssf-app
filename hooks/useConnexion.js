@@ -83,7 +83,15 @@ const useConnexion = ({ surEtat, surAction, surRefus }) => {
                     case 'bienvenue':
                         // Code partenaire saisi sur la page de l'application : page de l'extrait à la place
                         // (le serveur n'envoie de toute façon rien d'autre à un poste partenaire)
-                        if (msg.role === 'partenaire') { ferme = true; ws.close(); window.location.replace('/partenaire.html'); return; }
+                        // Le code partenaire est retiré de la mémoire de l'application (sinon, cette page renverrait
+                        // toujours vers l'extrait) et passé à la page partenaire, qui le garde de son côté
+                        if (msg.role === 'partenaire') {
+                            ferme = true; ws.close();
+                            const code = lireCodeSession();
+                            try { localStorage.removeItem('ssf_code_session'); } catch (e) { /* mémoire indisponible */ }
+                            window.location.replace('/partenaire.html?code=' + encodeURIComponent(code));
+                            return;
+                        }
                         setRole(msg.role); setVersionServeur(msg.versionApp); setMonNom(msg.nom || null);
                         if (versionInitiale.current === null) versionInitiale.current = msg.versionApp;
                         else if (msg.versionApp !== versionInitiale.current) setVersionChangee(true);

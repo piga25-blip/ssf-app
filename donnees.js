@@ -138,6 +138,31 @@ const categoriesPartagees = (etat) => {
 };
 const ligneTransmise = (etat, e) => !!e && e.transmission !== 'non'
     && (e.transmission === 'oui' || categoriesPartagees(etat).includes(e.categorie || 'autre'));
+// Onglet Topo partagé avec les partenaires (case dans la fenêtre « 🤝 Extrait pour un partenaire ») :
+// non partagé tant que le poste principal ne l'a pas coché.
+const topoPartagee = (etat) => {
+    const p = etat && etat.missionInfo && etat.missionInfo.partagePartenaires;
+    return !!(p && p.topo);
+};
+// Données de l'onglet Topo des partenaires : topos et positions des points phone, équipes en cours
+// (nom, mission, nombre de membres : jamais les noms des sauveteurs), appels depuis un point phone
+// (heure, équipe, point phone ; jamais le texte du message, décision du 03/12/2026).
+const topoPartenaire = (etat) => {
+    const lettre = (pp) => (pp && typeof pp === 'object') ? pp.lettre : (pp ? String(pp).split(' - ')[0].trim() : '');
+    return {
+        topos: (etat.topos || []).map(t => ({ id: t.id, nom: t.nom, fichier: t.fichier, largeur: t.largeur, hauteur: t.hauteur, positions: t.positions || {} })),
+        pointsPhone: (etat.pointsPhone || []).filter(pp => lettre(pp)).map(pp => (typeof pp === 'object'
+            ? { lettre: pp.lettre, nom: pp.nom || '', typePP: pp.typePP || '', sousTerre: !!pp.sousTerre, estEntree: !!pp.estEntree }
+            : { lettre: lettre(pp), nom: '' })),
+        equipes: (etat.teams || []).filter(t => t && t.status !== 'dissolved').map(t => ({
+            name: t.name, status: t.status || 'active', mission: t.mission || '', typeMission: t.typeMission || '', nbMembres: (t.members || []).length,
+        })),
+        appels: (etat.events || []).filter(e => e && e.equipe && lettre(e.pointPhone)).map(e => ({
+            id: e.id, numero: e.numero || '', isoTimestamp: e.isoTimestamp || '', equipe: e.equipe, pointPhone: lettre(e.pointPhone),
+            evenement: '',
+        })),
+    };
+};
 const extraitPartenaire = (etat) => {
     const nomsPP = {};
     (etat.pointsPhone || []).forEach(pp => { if (pp && pp.lettre) nomsPP[pp.lettre] = pp.nom || ''; });
@@ -147,7 +172,9 @@ const extraitPartenaire = (etat) => {
         nomCavite: mi.nomCavite || '',
         commune: mi.commune || '',
         cloture: etat.clotureInfo ? etat.clotureInfo.dateHeure || '' : '',
+        clotureIso: etat.clotureInfo ? etat.clotureInfo.isoTimestamp || '' : '',
         categories: categoriesPartagees(etat),
+        topo: topoPartagee(etat) ? topoPartenaire(etat) : null,
         lignes: (etat.events || []).filter(e => ligneTransmise(etat, e)).map(e => ({
             id: e.id,
             numero: e.numero || '',
@@ -842,9 +869,13 @@ const ACTIONS_DONNEES = {
     },
 
     // Catégories de la main courante transmises aux partenaires (PC pompiers…)
-    'SECOURS/REGLER_PARTAGE'(etat, { categories }) {
-        if (!Array.isArray(categories)) refuser('Réglage du partage invalide');
-        return { ...etat, missionInfo: { ...(etat.missionInfo || {}), partagePartenaires: { categories: [...categories] } } };
+    // et partage de l'onglet Topo (topo : true / false) ; ce qui n'est pas donné ne change pas
+    'SECOURS/REGLER_PARTAGE'(etat, { categories, topo }) {
+        if ((categories === undefined && topo === undefined) || (categories !== undefined && !Array.isArray(categories))
+            || (topo !== undefined && typeof topo !== 'boolean')) refuser('Réglage du partage invalide');
+        const partage = { categories: categories !== undefined ? [...categories] : [...categoriesPartagees(etat)] };
+        if (topo !== undefined ? topo : topoPartagee(etat)) partage.topo = true;
+        return { ...etat, missionInfo: { ...(etat.missionInfo || {}), partagePartenaires: partage } };
     },
 
     // Mode de la main courante (principale / secondaire et son identifiant)
@@ -970,6 +1001,7 @@ const creerActionsDonnees = (dispatch) => {
         // Secours
         definirInfosSecours: (missionInfo) => dispatch({ type: 'SECOURS/DEFINIR_INFOS', missionInfo }),
         reglerPartagePartenaires: (categories) => dispatch({ type: 'SECOURS/REGLER_PARTAGE', categories }),
+        reglerPartageTopo: (topo) => dispatch({ type: 'SECOURS/REGLER_PARTAGE', topo: !!topo }),
         configurerMC: (mode, identifiant, recopie = null) => dispatch({ type: 'SECOURS/CONFIGURER_MC', mode, identifiant, recopie }),
         cloturerSecours: (horodatageCloture, evenement) => dispatch({ type: 'SECOURS/CLOTURER', horodatageCloture, evenement }),
         rouvrirSecours: () => dispatch({ type: 'SECOURS/ROUVRIR' }),

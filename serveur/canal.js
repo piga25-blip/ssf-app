@@ -25,7 +25,8 @@ const { WebSocketServer } = require('ws');
 // saisie (facultatif) : { active() → booléen, changer(actif) } (rôle par défaut des autres postes : saisie)
 // session (facultatif, lot 4) : { code() → code à 6 chiffres ou null, changerCode(),
 //   roleDe(idPoste) → rôle choisi pour ce poste ou undefined, definirRole(idPoste, role),
-//   codePartenaire() → code à 6 chiffres des postes partenaires ou null, changerCodePartenaire() }
+//   codePartenaire() → code à 6 chiffres des postes partenaires ou null, changerCodePartenaire(),
+//   nouveauxCodes() → nouveaux codes de session et partenaire, à chaque nouveau dossier }
 const creerCanal = ({ serveurHttp, moteur, jetonPrincipal, versionApp, reseau = null, saisie = null, session = null, journalConsole = () => {} }) => {
     const wss = new WebSocketServer({ server: serveurHttp, path: '/canal', maxPayload: 20 * 1024 * 1024 });
     const postes = new Map();   // socket → { nom, role, adresse, depuis }
@@ -109,7 +110,16 @@ const creerCanal = ({ serveurHttp, moteur, jetonPrincipal, versionApp, reseau = 
                 if (poste.role !== 'principal') { refuser(poste.role === 'partenaire' ? 'Poste partenaire : consultation de l\'extrait seulement.' : 'Poste en consultation seule : modification impossible.'); return; }
                 switch (msg.type) {
                     case 'ouvrir': {
-                        moteur.ouvrir(String(msg.rescueId), msg.donneesSiNouveau || null);
+                        const avant = moteur.actif();
+                        const ouvert = moteur.ouvrir(String(msg.rescueId), msg.donneesSiNouveau || null);
+                        // Nouveau dossier (nouveau secours ou exercice, pas le dossier vide du démarrage) : nouveaux
+                        // codes de session et partenaire (demande du 03/12/2026) ; les appareils d'un secours
+                        // précédent n'ont plus accès, les autres postes doivent saisir le nouveau code
+                        if (ouvert && ouvert !== avant && ouvert.nouveau && ouvert.rescueId !== 'secours-courant' && session && session.nouveauxCodes) {
+                            session.nouveauxCodes();
+                            for (const [s, p] of postes) if (p.role !== 'principal') s.terminate();
+                            informerPrincipal();
+                        }
                         diffuser({ type: 'etat', ...etatActif() });
                         diffuserExtrait();
                         return;

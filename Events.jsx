@@ -477,6 +477,15 @@ const PartagePartenairesModal = ({ events, pointsPhone, missionInfo, clotureInfo
                             })}
                         </div>
                     </div>
+                    <label className={`flex items-start gap-2 p-3 rounded border partage-topo ${topoPartagee(etat) ? 'bg-red-50 border-red-300' : 'bg-gray-50 border-gray-200'} ${peutRegler ? 'cursor-pointer' : 'opacity-70'}`}>
+                        <input type="checkbox" className="w-4 h-4 mt-1" checked={topoPartagee(etat)} disabled={!peutRegler}
+                            onChange={() => peutRegler && actions.reglerPartageTopo(!topoPartagee(etat))} />
+                        <span className="text-sm">
+                            <strong>🗺️ Partager l'onglet Topo</strong> (postes partenaires en réseau) : plan et coupe de la cavité, points phone,
+                            position de chaque équipe à son dernier appel et son trajet. Les équipes apparaissent avec leur mission et
+                            leur nombre de membres, sans les noms des sauveteurs ; pour chaque appel, seulement le point phone et l'heure, jamais le texte du message.
+                        </span>
+                    </label>
                     <div className="bg-gray-100 rounded p-3 text-sm">
                         <strong>{extrait.lignes.length}</strong> ligne{extrait.lignes.length > 1 ? 's' : ''} transmise{extrait.lignes.length > 1 ? 's' : ''} sur {(events || []).length}
                         {nbExclues > 0 && <span> — dont {nbExclues} 🔒 retenue{nbExclues > 1 ? 's' : ''}</span>}
@@ -492,7 +501,7 @@ const PartagePartenairesModal = ({ events, pointsPhone, missionInfo, clotureInfo
                         <p className="text-xs text-gray-500 mt-1">Pour un PDF : choisir « Enregistrer au format PDF » (ou « Microsoft Print to PDF ») comme imprimante.</p>
                     </div>
                     <p className="text-xs text-gray-600 border-t pt-3">
-                        🌐 En mode réseau, les postes partenaires reçoivent ces mêmes lignes en direct, sans rien d'autre du secours :
+                        🌐 En mode réseau, les postes partenaires reçoivent ces mêmes lignes en direct (et l'onglet Topo s'il est partagé), sans rien d'autre du secours :
                         code partenaire et code QR « Partenaire » dans la fenêtre « 🌐 Mode réseau ».
                     </p>
                 </div>
