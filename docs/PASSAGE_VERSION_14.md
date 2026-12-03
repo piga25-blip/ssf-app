@@ -1,15 +1,15 @@
 # Passage de la version réseau en version officielle (14.0.0)
 
 Préparé le 05/10/2026, **publié le 05/10/2026** (release GitHub `v14.0.0`, Windows et Mac).
-Correctifs **14.0.1 publié le 06/10/2026**, **14.0.2 publié le 08/10/2026** **14.0.3** et **14.0.4 publiés le 16/10/2026**, **14.0.5 publié le 23/10/2026**, **14.0.6**, **14.0.7** et **14.0.8 publiés le 24/10/2026**, **14.0.9 publié le 25/10/2026**, **14.0.10** et **14.0.11 publiés le 18/11/2026**, **14.0.12** et **14.1.0 publiés le 01/12/2026**, **14.2.0 publié le 02/12/2026** (voir §6).
-Dernière mise à jour du document : 02/12/2026 (routeur de terrain, partage de connexion d'un smartphone, kits, 14.0.3, base nationale, 14.0.4, 14.0.5, 14.0.6 à 14.0.8, kits en 14.0.8, 14.0.9, 14.0.10, kits en 14.0.10, 14.0.11 et ses kits, 14.0.12 et ses kits, 14.1.0 et ses kits, 14.2.0 et ses kits).
+Correctifs **14.0.1 publié le 06/10/2026**, **14.0.2 publié le 08/10/2026** **14.0.3** et **14.0.4 publiés le 16/10/2026**, **14.0.5 publié le 23/10/2026**, **14.0.6**, **14.0.7** et **14.0.8 publiés le 24/10/2026**, **14.0.9 publié le 25/10/2026**, **14.0.10** et **14.0.11 publiés le 18/11/2026**, **14.0.12** et **14.1.0 publiés le 01/12/2026**, **14.2.0 publié le 02/12/2026**, **14.2.1 publié le 03/12/2026** (voir §6).
+Dernière mise à jour du document : 03/12/2026 (routeur de terrain, partage de connexion d'un smartphone, kits, 14.0.3, base nationale, 14.0.4, 14.0.5, 14.0.6 à 14.0.8, kits en 14.0.8, 14.0.9, 14.0.10, kits en 14.0.10, 14.0.11 et ses kits, 14.0.12 et ses kits, 14.1.0 et ses kits, 14.2.0 et ses kits, 14.2.1 et ses kits).
 Ce document garde la trace de la préparation et liste ce qui reste à faire après la publication.
 
 ## 1. Les dossiers de travail
 
 | Dossier | Branche | Rôle |
 |---|---|---|
-| `C:\Projets\SSF` | `main` | **Version officielle publiée (14.2.0)** : contient désormais le code réseau. Les corrections futures se font ici. |
+| `C:\Projets\SSF` | `main` | **Version officielle publiée (14.2.1)** : contient désormais le code réseau. Les corrections futures se font ici. |
 | `C:\Projets\SSF-Reseau` | `reseau-local` | Ancienne version réseau **de test** (« Application SSF Reseau (test) ») ; garde les anciens films tournés avec la version de test. |
 | `C:\Projets\SSF-v14` | `version-14` | Branche de préparation de la 14 ; `main` a été avancé dessus. N'est plus nécessaire pour publier. |
 
@@ -325,6 +325,16 @@ En cas d'installation douteuse sur un PC : `dist/Diagnostic/diagnostic-ssf.cmd` 
   - feuille de style : couleurs manquantes ajoutées, contrôle `tests/verif-classes.js` (54 classes
     déjà sans style tolérées). Tests ajoutés : partage, nouveau dossier, clôture, synthèse, topo,
     deux écrans, classes (33 contrôles).
+- **Version 14.2.1 publiée** (03/12/2026, release `v14.2.1`, Windows et Mac, merge `6ef8c2c` de la
+  branche `partage-topo`) :
+  - onglet « 🗺️ Topo » partageable avec les partenaires (case dans « 🤝 Extrait pour un
+    partenaire », `missionInfo.partagePartenaires.topo`, non partagé par défaut) : équipes avec
+    mission et nombre de membres, jamais les noms ; appels avec point phone et heure, jamais le
+    texte (`topoPartenaire` dans `donnees.js`, `Topo.jsx` chargé par `partenaire.html`) ;
+  - `partenaire.html` garde son propre code (`ssf_code_partenaire`) et refuse le code de session ;
+  - nouveaux codes de session et partenaire à chaque nouveau dossier (pas à la réouverture), les
+    autres postes sont déconnectés (`nouveauxCodes` dans `main.js`, `serveur/canal.js`) ;
+  - tests `verif-partage-topo` et `verif-codes-nouveau-dossier` ; kits, fiches et notice en 14.2.1.
 
 ## 7. Reste à faire
 
