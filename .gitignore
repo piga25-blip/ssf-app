@@ -28,3 +28,10 @@ tests/film/sortie/
 # Vérification du scénario de formation (régénérés par tests/scenario-formation/jouer.js)
 tests/scenario-formation/sortie/
 tests/scenario-formation/journal.txt
+
+# Topos réelles (gouffre de Montaigu) pour les films : ne pas publier dans le dépôt
+tests/film/tutoriels/topo-montaigu-*.png
+tests/film/tutoriels/Plan*.png
+tests/film/tutoriels/Coupe*.png
+tests/film/tutoriels/topo-soit-*.png
+tests/film/tutoriels/le soit*.png

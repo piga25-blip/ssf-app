@@ -159,7 +159,8 @@ const demarrer = async (id, { debut = new Date(2026, 2, 14, 8, 0, 0), env = {} }
     // filmé lui aussi ; `nom` est l'étiquette affichée sous sa vidéo au montage.
     // ouvrirTablette : tablette en portrait ; ouvrirPoste({ largeur: 1400, hauteur: 900 }) : ordinateur
     const postes = [];
-    t.ouvrirPoste = async (url, { largeur = 768, hauteur = 1000, nom = 'Tablette' } = {}) => {
+    // pret : condition de page chargée (par défaut l'application ; la page partenaire n'a pas de #root)
+    t.ouvrirPoste = async (url, { largeur = 768, hauteur = 1000, nom = 'Tablette', pret = () => document.querySelector('#root')?.children.length > 0 } = {}) => {
         const donneesT = fs.mkdtempSync(path.join(os.tmpdir(), 'ssf-tuto-poste-'));
         const nav = await electron.launch({
             args: [NAVIGATEUR],
@@ -170,7 +171,7 @@ const demarrer = async (id, { debut = new Date(2026, 2, 14, 8, 0, 0), env = {} }
         const pt = await nav.firstWindow();
         await nav.context().addInitScript(scriptPage);
         await pt.reload();
-        await pt.waitForFunction(() => document.querySelector('#root')?.children.length > 0, null, { timeout: 60000 });
+        await pt.waitForFunction(pret, null, { timeout: 60000 });
         const tt = new Tuto(pt, journal);
         tt.enPreparation = t.enPreparation;
         const poste = { nav, video: pt.video(), donneesT, largeur, hauteur, nom,
