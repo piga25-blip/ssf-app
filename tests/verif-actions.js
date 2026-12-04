@@ -136,6 +136,18 @@ const base = () => {
     verifier('Points phones : changement d\'ordre', e.pointsPhone[1].ordre === 7);
     verifier('Points phones : renommer vers une lettre prise → refusé', refusee(e, { type: 'POINTS_PHONE/MODIFIER', ancienneLettre: 'A', lettre: 'C', nom: 'X', typePP: 'surface' }, 'existe déjà'));
     verifier('Points phones : modifier un point supprimé → refusé', refusee(e, { type: 'POINTS_PHONE/MODIFIER', ancienneLettre: 'Z', lettre: 'Z', nom: 'X', typePP: 'surface' }, "n'existe plus"));
+    // Point phone démonté (transmissions coupées) puis remis en service : gardé, ligne de main courante
+    const nbLignes = e.events.length;
+    e = appliquer(e, { type: 'POINTS_PHONE/DEMONTER', lettre: 'C', demonte: true, equipe: 'Équipe 3', horodatage: '2026-12-04T15:10:00.000Z', idEvenement: 'dm1' });
+    const ligneDm = e.events.find(v => v.id === 'dm1');
+    verifier('Points phones : démonté (gardé, heure et équipe)', e.pointsPhone[2].lettre === 'C' && e.pointsPhone[2].demonte && e.pointsPhone[2].demonte.equipe === 'Équipe 3' && e.pointsPhone[2].demonte.heure === '2026-12-04T15:10:00.000Z');
+    verifier('Points phones : démontage écrit en main courante', e.events.length === nbLignes + 1 && ligneDm.evenement === '📵 Point phone C – Salle démonté par Équipe 3 : transmissions coupées' && ligneDm.pointPhone === 'C - Salle' && ligneDm.equipe === 'Équipe 3');
+    verifier('Points phones : démonter deux fois → même état', reducteurDonnees(e, { type: 'POINTS_PHONE/DEMONTER', lettre: 'C', demonte: true, horodatage: 'x', idEvenement: 'dm2' }) === e);
+    e = appliquer(e, { type: 'POINTS_PHONE/MODIFIER', ancienneLettre: 'C', lettre: 'C', nom: 'Salle', typePP: 'souterre' });
+    verifier('Points phones : la modification garde le démontage', !!e.pointsPhone[2].demonte);
+    verifier('Points phones : le PC ne se démonte pas', refusee(e, { type: 'POINTS_PHONE/DEMONTER', lettre: 'PC', demonte: true }, 'ne se démonte pas'));
+    e = appliquer(e, { type: 'POINTS_PHONE/DEMONTER', lettre: 'C', demonte: false, equipe: '', horodatage: '2026-12-04T15:30:00.000Z' });
+    verifier('Points phones : remis en service (sans ligne, écrite par le formulaire)', !e.pointsPhone[2].demonte && e.events.length === nbLignes + 1);
     e = appliquer(e, { type: 'POINTS_PHONE/SUPPRIMER', lettre: 'A' });
     verifier('Points phones : suppression', e.pointsPhone.map(p => p.lettre).join('|') === 'PC|C');
     e = appliquer(e, { type: 'POINTS_PHONE/VIDER' });

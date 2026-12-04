@@ -1167,6 +1167,11 @@ let MainCouranteTab = ({
 
     // ===== Point phone où se trouve l'équipe de la ligne (demande du 04/12/2026) =====
     const lettrePP = (pp) => typeof pp === 'object' && pp ? pp.lettre : String(pp || '').split(' - ')[0].trim();
+    // Point phone démonté (transmissions coupées) : { heure, equipe } ou null
+    const demontagePP = (lettre) => { const pp = lettre && pointsPhone.find(p => lettrePP(p) === lettre); return pp && typeof pp === 'object' && pp.demonte ? pp.demonte : null; };
+    const heureCourte = (iso) => { const d = new Date(iso || 0); return iso && !isNaN(d) ? d.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }) : ''; };
+    // Démontage (ou remise en service) du point phone de la ligne : { lettre, demonte } ou null
+    const [demontageMC, setDemontageMC] = useState(null);
     const ppEquipeMC = useMemo(() => {
         if (!formData.equipe) return {};
         const der = events.filter(e => e.equipe === formData.equipe && e.pointPhone)
@@ -1285,6 +1290,14 @@ let MainCouranteTab = ({
                 : `🛏️ Civière${nomCiv} prise en charge par ${formData.equipe}`;
             messageComplet = messageComplet ? messageComplet + '\n' + texteCiv : texteCiv;
         }
+        // Point phone démonté ou remis en service avec cette ligne
+        const lettreLigne = lettrePP(formData.pointPhone);
+        const demontage = !mcRecopie && demontageMC && demontageMC.lettre === lettreLigne && lettreLigne && lettreLigne !== 'PC' ? demontageMC : null;
+        if (demontage) {
+            const ppD = pointsPhone.find(p => lettrePP(p) === lettreLigne);
+            const texteD = texteDemontage(typeof ppD === 'object' && ppD ? ppD : { lettre: lettreLigne, nom: '' }, demontage.demonte, formData.equipe);
+            messageComplet = messageComplet ? messageComplet + '\n' + texteD : texteD;
+        }
         if (formData.expediteur || formData.destinataire) {
             const prefix = (formData.expediteur ? 'Message de : ' + formData.expediteur : '') + 
                            (formData.destinataire ? ' pour ' + formData.destinataire : '');
@@ -1331,6 +1344,8 @@ let MainCouranteTab = ({
         if (actions.ajouterLigneMC(newEvent) === false) return;
         if (civiereChoisie || nouvelleCiviere) appliquerChoixCiviere(actions, civiereChoisie, civiereMC.choix, formData.equipe, lettreCiviere, { sansLigneMC: true, topos });
         setAlerteBrancIgnoree('');
+        if (demontage) actions.demonterPointPhone(lettreLigne, demontage.demonte, formData.equipe, { sansLigneMC: true });
+        setDemontageMC(null);
         // L'équipe porte-t-elle la victime après cette ligne ? (Brancardage au lieu de Sous terre)
         const civiereAvant = civiereDeLEquipe(civieresMC, formData.equipe, Date.now());
         const porteVictime = civiereChoisie || nouvelleCiviere
@@ -2144,7 +2159,8 @@ let MainCouranteTab = ({
                                  var mission2 = team.mission ? (team.mission.length > 30 ? team.mission.substring(0,30)+'...' : team.mission) : '';
                                  // Dernier point phone connu
                                  var lastPP = events.filter(function(e){ return e.equipe === team.name && e.pointPhone; }).sort(function(a,b){ return new Date(b.isoTimestamp||0)-new Date(a.isoTimestamp||0); })[0];
-                                 var ppLabel = lastPP ? (' | 📍' + (typeof lastPP.pointPhone === 'object' ? lastPP.pointPhone.lettre : (lastPP.pointPhone||'').split(' - ')[0].trim())) : '';
+                                 var lettreLastPP = lastPP ? (typeof lastPP.pointPhone === 'object' ? lastPP.pointPhone.lettre : (lastPP.pointPhone||'').split(' - ')[0].trim()) : '';
+                                 var ppLabel = lastPP ? (' | 📍' + lettreLastPP + (demontagePP(lettreLastPP) ? ' (démonté)' : '')) : '';
                                  var label2 = team.name + (mission2 ? ' : ' + mission2 : '') + ppLabel;
                                  return <option key={idx2} value={team.name} label={label2} />;
                              })}
@@ -2263,13 +2279,20 @@ let MainCouranteTab = ({
                         />
                         <datalist id="pointsphone-list">
                             {[...pointsPhone].sort((a, b) => { const oa = typeof a === 'object' && a.ordre !== undefined ? parseFloat(a.ordre) : 999; const ob = typeof b === 'object' && b.ordre !== undefined ? parseFloat(b.ordre) : 999; return oa - ob; })
+                                // Points phone démontés : plus proposés (transmissions coupées)
+                                .filter(pp => !(typeof pp === 'object' && pp && pp.demonte))
                                 // Le point phone où se trouve l'équipe de la ligne vient en tête, avec la mention « est ici »
                                 .sort((a, b) => (lettrePP(b) === ppEquipeMC.lettre) - (lettrePP(a) === ppEquipeMC.lettre))
                                 .map((pp, i) => { const value = typeof pp === 'object' ? `${pp.lettre} - ${pp.nom}` : pp;
                                     return <option key={i} value={value} label={ppEquipeMC.lettre && lettrePP(pp) === ppEquipeMC.lettre ? `📍 ${formData.equipe} est ici` : undefined} />; })}
                         </datalist>
                         {/* Point phone où se trouve l'équipe : en couleur, un clic le reprend (communication sans déplacement) */}
-                        {ppEquipeMC.lettre && !mcRecopie && (
+                        {ppEquipeMC.lettre && !mcRecopie && demontagePP(ppEquipeMC.lettre) && (
+                            <div data-pp-equipe-demonte={ppEquipeMC.lettre} className="mt-1 px-2 py-1 rounded text-xs font-semibold border bg-red-50 text-red-800 border-red-500">
+                                📵 {formData.equipe} : dernier contact au point phone {ppEquipeMC.valeur}{ppEquipeMC.heure ? ` (${ppEquipeMC.heure})` : ''}, démonté{heureCourte(demontagePP(ppEquipeMC.lettre).heure) ? ' à ' + heureCourte(demontagePP(ppEquipeMC.lettre).heure) : ''} — plus de transmission
+                            </div>
+                        )}
+                        {ppEquipeMC.lettre && !mcRecopie && !demontagePP(ppEquipeMC.lettre) && (
                             <button type="button" data-pp-equipe={ppEquipeMC.lettre}
                                 onClick={() => setFormData({ ...formData, pointPhone: ppEquipeMC.valeur })}
                                 title="Reprendre ce point phone (communication sans déplacement)"
@@ -2278,6 +2301,24 @@ let MainCouranteTab = ({
                                 {lettrePP(formData.pointPhone) === ppEquipeMC.lettre ? ' ✓' : ' — cliquer pour le reprendre'}
                             </button>
                         )}
+                        {/* Démontage du point phone de la ligne (l'équipe coupe les transmissions), ou remise en service */}
+                        {(() => {
+                            const l = lettrePP(formData.pointPhone);
+                            if (mcRecopie || !l || l === 'PC' || !pointsPhone.some(p => lettrePP(p) === l)) return null;
+                            const dm = demontagePP(l);
+                            const coche = !!demontageMC && demontageMC.lettre === l;
+                            return (
+                                <div className="mt-1">
+                                    {dm && <p data-pp-demonte={l} className="text-xs font-semibold text-red-700">📵 Point phone {l} démonté{heureCourte(dm.heure) ? ' à ' + heureCourte(dm.heure) : ''}{dm.equipe ? ' par ' + dm.equipe : ''}</p>}
+                                    <button type="button" data-demonter-pp={dm ? 'remettre' : 'demonter'}
+                                        onClick={() => setDemontageMC(coche ? null : { lettre: l, demonte: !dm })}
+                                        title={dm ? "Le point phone est réinstallé : il revient dans la liste" : "L'équipe démonte ce point phone et coupe les transmissions : il ne sera plus proposé"}
+                                        className={`mt-1 w-full text-left px-2 py-1 rounded text-xs font-semibold border ${coche ? (dm ? 'bg-green-600 text-white border-green-600' : 'bg-red-600 text-white border-red-600') : 'bg-white text-gray-700 border-gray-300 hover:bg-gray-100'}`}>
+                                        {dm ? '🔁 Remis en service avec cette ligne' : '📵 Démonté avec cette ligne (transmissions coupées)'}{coche ? ' ✓' : ''}
+                                    </button>
+                                </div>
+                            );
+                        })()}
                         {/* Boutons radio Entre/Sort si PP est entrée/sortie cavité */}
                         {(() => {
                             if (!formData.pointPhone) return null;

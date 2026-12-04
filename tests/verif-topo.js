@@ -394,6 +394,37 @@ const IMAGE = path.join(RACINE, 'Topo', 'Grotte du chateau de la roche.PNG');
         await p.locator('textarea[placeholder="Description..."]').fill('');
         await p.locator('input[placeholder="T1..."]').fill('');
         await p.waitForTimeout(300);
+        // Point phone B démonté par l'équipe 1 (transmissions coupées), puis remis en service
+        const ligneDemontage = async (texte, bouton) => {
+            await p.locator('textarea[placeholder="Description..."]').fill(texte);
+            await p.locator('input[placeholder="T1..."]').fill('Équipe 1');
+            await p.locator('input[placeholder="A, B..."]').first().fill('B - Galerie des Bocons');
+            await p.waitForTimeout(300);
+            await p.locator(`[data-demonter-pp="${bouton}"]`).click();
+            await b(/^✓ ENREGISTRER$/).click();
+            await p.waitForTimeout(600);
+            if (await b(/✓ Valider \(/).count()) await b(/✓ Valider \(/).click();
+            await attendreEcriture(800);
+        };
+        await ligneDemontage('Équipe 1 démonte le point phone et remonte', 'demonter');
+        s = lireSecours(dossier)[ID];
+        const ppB = s.pointsPhone.find(x => x.lettre === 'B');
+        const ligneDm = s.events.filter(e => /démonté par Équipe 1 : transmissions coupées/.test(e.evenement || ''));
+        await p.locator('input[placeholder="T1..."]').fill('Équipe 1');
+        await p.waitForTimeout(300);
+        const pastilleDm = await p.locator('[data-pp-equipe-demonte="B"]').count();
+        const bDansListe = await p.locator('#pointsphone-list option[value^="B - "]').count();
+        controler(`10. Point phone B démonté par l'équipe 1 : gardé (${!!ppB}), une ligne (${ligneDm.length}), plus proposé (${bDansListe}), dernier contact signalé (${pastilleDm})`,
+            !!ppB && !!ppB.demonte && ppB.demonte.equipe === 'Équipe 1' && ligneDm.length === 1
+            && /Équipe 1 démonte le point phone et remonte\n📵 Point phone B – Galerie des Bocons démonté par Équipe 1 : transmissions coupées/.test(ligneDm[0].evenement)
+            && bDansListe === 0 && pastilleDm === 1 && !!s.topos.find(t => t.id === idPlan).positions.B);
+        await ligneDemontage('Équipe 1 réinstalle le point phone', 'remettre');
+        s = lireSecours(dossier)[ID];
+        controler('10. Point phone B remis en service : de nouveau proposé, ligne « remis en service »',
+            !s.pointsPhone.find(x => x.lettre === 'B').demonte && s.events.some(e => /🔁 Point phone B – Galerie des Bocons remis en service par Équipe 1/.test(e.evenement || ''))
+            && (await p.locator('#pointsphone-list option[value^="B - "]').count()) === 1);
+        await p.locator('input[placeholder="T1..."]').fill('');
+        await p.waitForTimeout(300);
         await b(/^👥 Équipes$/).first().click();
         await p.waitForTimeout(800);
         await p.locator('label:visible', { hasText: '🌿 Surface' }).first().click();

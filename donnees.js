@@ -34,7 +34,7 @@ const ACTIONS_SAISIE_DISTANTE = [
     // Inscriptions (lot 3)
     'SAUVETEURS/LISTE_AJOUTER', 'SAUVETEURS/LISTE_MODIFIER', 'SAUVETEURS/LISTE_SUPPRIMER', 'SAUVETEURS/ARRIVEE', 'SAUVETEURS/DEPART',
     // Points phones (lot 3)
-    'POINTS_PHONE/AJOUTER', 'POINTS_PHONE/MODIFIER', 'POINTS_PHONE/CHANGER_ORDRE', 'POINTS_PHONE/SUPPRIMER',
+    'POINTS_PHONE/AJOUTER', 'POINTS_PHONE/MODIFIER', 'POINTS_PHONE/CHANGER_ORDRE', 'POINTS_PHONE/SUPPRIMER', 'POINTS_PHONE/DEMONTER',
     // Équipes (lot 3)
     'EQUIPES/CREER', 'EQUIPES/MODIFIER', 'EQUIPES/DISSOUDRE', 'EQUIPES/REACTIVER', 'EQUIPES/AJOUTER_MEMBRES',
     'EQUIPES/LIBERER_MEMBRE', 'EQUIPES/DEPLACER_MEMBRE', 'EQUIPES/REORDONNER_MEMBRES', 'EQUIPES/SCINDER',
@@ -98,6 +98,13 @@ const formaterNumeroMC = (etat, n, avecPrefixe = true) => {
 const dateHeureFr = (iso) => new Date(iso).toLocaleString('fr-FR');
 
 // Ligne de main courante créée par le système (numéro attribué à l'application de l'action)
+// Texte de la main courante d'un point phone démonté ou remis en service
+const texteDemontage = (pp, demonte, equipe) => {
+    const nom = `${pp.lettre}${pp.nom ? ' – ' + pp.nom : ''}`;
+    return demonte ? `📵 Point phone ${nom} démonté${equipe ? ' par ' + equipe : ''} : transmissions coupées`
+        : `🔁 Point phone ${nom} remis en service${equipe ? ' par ' + equipe : ''}`;
+};
+
 const evenementSysteme = (etat, a, champs, avecPrefixe = true) => ({
     id: a.idEvenement,
     isoTimestamp: a.horodatage,
@@ -180,7 +187,7 @@ const topoPartenaire = (etat) => {
             reperes: (t.reperes || []).map(r => ({ id: r.id, type: r.type, nom: r.type === 'victime' ? '' : (r.nom || ''), x: r.x, y: r.y, heure: r.heure || '',
                 ...(r.angle !== undefined ? { angle: r.angle } : {}), ...(r.type === 'perso' ? { icone: r.icone, libelle: r.libelle } : {}), ...(r.type === 'civiere' ? { equipe: r.equipe || '', avecVictime: !!r.avecVictime, porteurs: r.porteurs || [] } : {}) })) })),
         pointsPhone: (etat.pointsPhone || []).filter(pp => lettre(pp)).map(pp => (typeof pp === 'object'
-            ? { lettre: pp.lettre, nom: pp.nom || '', typePP: pp.typePP || '', sousTerre: !!pp.sousTerre, estEntree: !!pp.estEntree }
+            ? { lettre: pp.lettre, nom: pp.nom || '', typePP: pp.typePP || '', sousTerre: !!pp.sousTerre, estEntree: !!pp.estEntree, ...(pp.demonte ? { demonte: { heure: pp.demonte.heure || '' } } : {}) }
             : { lettre: lettre(pp), nom: '' })),
         equipes: (etat.teams || []).filter(t => t && t.status !== 'dissolved').map(t => ({
             name: t.name, status: t.status || 'active', mission: t.mission || '', typeMission: t.typeMission || '', nbMembres: (t.members || []).length,
@@ -489,6 +496,7 @@ const ACTIONS_DONNEES = {
         const nouveau = {
             lettre, nom, typePP, sousTerre: typePP === 'souterre', estEntree: typePP === 'entree' || typePP === 'sortie',
             ordre: typeof ancien === 'object' && ancien.ordre !== undefined ? ancien.ordre : position,
+            ...(typeof ancien === 'object' && ancien.demonte ? { demonte: ancien.demonte } : {}),
         };
         const nouvelAffichage = `${lettre} - ${nom}`;
         return {
@@ -502,6 +510,28 @@ const ACTIONS_DONNEES = {
                 const r = { ...p, [lettre]: p[ancienneLettre] }; delete r[ancienneLettre]; return r;
             }),
         };
+    },
+
+    // Point phone démonté (l'équipe coupe les transmissions) ou remis en service (demande du 04/12/2026) :
+    // il n'est pas supprimé — il reste dans l'historique et sur les topos (trajets, parcours de la civière)
+    // a.demonte : true (démonté) ou false (remis en service) ; a.equipe : équipe qui le fait (facultatif)
+    // a.idEvenement absent : la ligne de main courante est déjà écrite par le formulaire
+    'POINTS_PHONE/DEMONTER'(etat, a) {
+        const { lettre, demonte, equipe, horodatage } = a;
+        if (lettre === 'PC') refuser('Le point phone du PC ne se démonte pas.');
+        const position = etat.pointsPhone.findIndex(pp => lettrePointPhone(pp) === lettre);
+        if (position < 0) refuser(`Le point phone « ${lettre} » n'existe plus (supprimé sur un autre poste ?).`);
+        const ancien = etat.pointsPhone[position];
+        const objet = typeof ancien === 'object' ? ancien : { lettre, nom: '', typePP: '', sousTerre: false, estEntree: false, ordre: position };
+        if (!!objet.demonte === !!demonte) return etat;   // déjà dans cet état (autre poste)
+        const nouveau = { ...objet };
+        if (demonte) nouveau.demonte = { heure: horodatage || '', equipe: String(equipe || '') };
+        else delete nouveau.demonte;
+        const etat2 = { ...etat, pointsPhone: etat.pointsPhone.map((pp, i) => i === position ? nouveau : pp) };
+        if (!a.idEvenement) return etat2;
+        return { ...etat2, events: [...etat2.events, evenementSysteme(etat2, a, {
+            categorie: 'communication', pointPhone: `${lettre} - ${objet.nom || ''}`, equipe: String(equipe || ''),
+            evenement: texteDemontage(objet, demonte, equipe) })] };
     },
 
     'POINTS_PHONE/CHANGER_ORDRE'(etat, { lettre, ordre }) {
@@ -1053,6 +1083,11 @@ const creerActionsDonnees = (dispatch) => {
         ajouterPointPhone: (lettre, nom, typePP, ordreSaisi) => dispatch({ type: 'POINTS_PHONE/AJOUTER', lettre, nom, typePP, ordreSaisi }),
         supprimerPointPhone: (lettre) => dispatch({ type: 'POINTS_PHONE/SUPPRIMER', lettre }),
         modifierPointPhone: (ancienneLettre, lettre, nom, typePP) => dispatch({ type: 'POINTS_PHONE/MODIFIER', ancienneLettre, lettre, nom, typePP }),
+        // options.sansLigneMC : la ligne de main courante est écrite par le formulaire de la main courante
+        demonterPointPhone: (lettre, demonte, equipe, options = {}) => {
+            const lm = ligneMC();
+            return dispatch({ type: 'POINTS_PHONE/DEMONTER', lettre, demonte: !!demonte, equipe: equipe || '', ...(options.sansLigneMC ? { horodatage: lm.horodatage } : lm) });
+        },
         changerOrdrePointPhone: (lettre, ordre) => dispatch({ type: 'POINTS_PHONE/CHANGER_ORDRE', lettre, ordre }),
         viderPointsPhone: () => dispatch({ type: 'POINTS_PHONE/VIDER' }),
         // Topographies (l'ajout passe par le serveur, qui enregistre l'image : voir Topo.jsx)

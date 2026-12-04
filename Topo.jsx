@@ -480,16 +480,18 @@ let VueTopo = ({ topo, topos, choisirTopo, pps, ppDe, equipes, minutesDepuis, ev
         const type = TOPO_TYPES_PP[pp.type];
         const presentes = equipesAuPoint(lettre);
         const actif = popup && popup.type === 'pp' && popup.cle === lettre;
+        const couleurPP = pp.demonte ? '#9ca3af' : type.couleur;
         return (
             <div key={'pp-' + lettre} style={{ position: 'absolute', left: x, top: y, zIndex: actif ? 30 : 10 }}>
-                <button data-marqueur-topo data-pp-topo={lettre} onClick={(ev) => { ev.stopPropagation(); ouvrir('pp', lettre); }}
-                    title={`Point phone ${lettre}${pp.nom ? ' – ' + pp.nom : ''} (${type.libelle})`}
-                    style={{ position: 'absolute', left: -17, top: -17, width: 34, height: 34, borderRadius: '50%', background: type.couleur, color: 'white',
-                        border: '3px solid white', boxShadow: `0 0 0 2px ${type.couleur}, 0 2px 5px rgba(0,0,0,.5)`, fontWeight: 900,
-                        fontSize: lettre.length > 2 ? 10 : 14, cursor: 'pointer', padding: 0 }}>
+                <button data-marqueur-topo data-pp-topo={lettre} data-pp-demonte-topo={pp.demonte ? lettre : undefined} onClick={(ev) => { ev.stopPropagation(); ouvrir('pp', lettre); }}
+                    title={`Point phone ${lettre}${pp.nom ? ' – ' + pp.nom : ''} (${type.libelle})${pp.demonte ? ' — démonté' + (pp.demonte.heure ? ' à ' + topoHeure(Date.parse(pp.demonte.heure)) : '') : ''}`}
+                    style={{ position: 'absolute', left: -17, top: -17, width: 34, height: 34, borderRadius: '50%', background: couleurPP, color: 'white',
+                        border: '3px solid white', boxShadow: `0 0 0 2px ${couleurPP}, 0 2px 5px rgba(0,0,0,.5)`, fontWeight: 900,
+                        fontSize: lettre.length > 2 ? 10 : 14, cursor: 'pointer', padding: 0, opacity: pp.demonte ? 0.8 : 1,
+                        textDecoration: pp.demonte ? 'line-through' : 'none' }}>
                     {lettre}
                     <span style={{ position: 'absolute', right: -9, top: -9, fontSize: 12, background: 'white', borderRadius: '50%', width: 18, height: 18,
-                        lineHeight: '18px', textAlign: 'center', boxShadow: '0 1px 2px rgba(0,0,0,.4)' }}>📞</span>
+                        lineHeight: '18px', textAlign: 'center', boxShadow: '0 1px 2px rgba(0,0,0,.4)' }}>{pp.demonte ? '📵' : '📞'}</span>
                 </button>
                 {presentes.length > 0 && (
                     <div style={{ position: 'absolute', left: 22, top: 0, transform: 'translateY(-50%)', display: 'flex', flexDirection: 'column', gap: 2 }}>
@@ -740,7 +742,7 @@ let VueTopo = ({ topo, topos, choisirTopo, pps, ppDe, equipes, minutesDepuis, ev
                         : <p><strong>Membres :</strong> {eq.nbMembres}</p>}
                     {eq.dernier ? (
                         <div style={{ marginTop: 6, padding: '6px 8px', borderRadius: 6, background: '#f3f4f6', borderLeft: `4px solid ${etat.couleur}` }}>
-                            <p><strong>📞 Dernier appel :</strong> {eq.dernier.lettre}{pp.nom ? ' – ' + pp.nom : ''} à {topoHeure(eq.dernier.ts)}</p>
+                            <p><strong>📞 Dernier appel :</strong> {eq.dernier.lettre}{pp.nom ? ' – ' + pp.nom : ''} à {topoHeure(eq.dernier.ts)}{pp.demonte ? <span style={{ color: '#b91c1c', fontWeight: 700 }}> (📵 point phone démonté)</span> : null}</p>
                             <p style={{ color: etat.couleur, fontWeight: 700 }}>il y a {topoDuree(min)}</p>
                             {eq.dernier.texte && <p style={{ marginTop: 3, color: '#374151' }}>« {eq.dernier.texte.length > 160 ? eq.dernier.texte.slice(0, 160) + '…' : eq.dernier.texte} »</p>}
                         </div>
@@ -764,7 +766,8 @@ let VueTopo = ({ topo, topos, choisirTopo, pps, ppDe, equipes, minutesDepuis, ev
         const derniers = events.filter(ev => topoLettre(ev.pointPhone) === pp.lettre).sort((a, b) => topoHorodatage(b) - topoHorodatage(a)).slice(0, 3);
         return cadre(type.couleur, (
             <div>
-                <p style={{ fontWeight: 800, fontSize: 15 }}>📞 Point phone {pp.lettre}{pp.nom ? ' – ' + pp.nom : ''}</p>
+                <p style={{ fontWeight: 800, fontSize: 15 }}>{pp.demonte ? '📵' : '📞'} Point phone {pp.lettre}{pp.nom ? ' – ' + pp.nom : ''}</p>
+                {pp.demonte && <p data-pp-demonte-fenetre style={{ color: '#b91c1c', fontWeight: 700 }}>Démonté{pp.demonte.heure ? ' à ' + topoHeure(Date.parse(pp.demonte.heure)) : ''}{pp.demonte.equipe ? ' par ' + pp.demonte.equipe : ''} : transmissions coupées</p>}
                 <p style={{ color: type.couleur, fontWeight: 700 }}>{type.libelle}</p>
                 <p style={{ marginTop: 6, fontWeight: 700 }}>{presentes.length ? `Équipe${presentes.length > 1 ? 's' : ''} à ce point (${presentes.length}) :` : 'Aucune équipe à ce point.'}</p>
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 3, marginTop: 3 }}>
@@ -923,6 +926,8 @@ let TopoTab = ({ topos = [], pointsPhone = [], events = [], teams = [], masterSa
     // ===== Points phone et équipes =====
     const pps = React.useMemo(() => (pointsPhone || []).filter(pp => topoLettre(pp)).map(pp => ({
         lettre: topoLettre(pp), nom: typeof pp === 'object' ? (pp.nom || '') : '', type: topoTypePP(pp),
+        // Démonté (transmissions coupées) : { heure, equipe } — grisé et barré sur la topo
+        demonte: typeof pp === 'object' && pp.demonte ? pp.demonte : null,
     })), [pointsPhone]);
     const ppDe = (lettre) => pps.find(p => p.lettre === lettre) || { lettre, nom: '', type: lettre === 'PC' ? 'PC' : 'autre' };
 
