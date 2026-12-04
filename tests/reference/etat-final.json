@@ -250,26 +250,14 @@
      "secretaire": "Secrétaire TEST"
     },
     {
-     "categorie": "planning",
-     "dateHeure": "14/03/2026 09:31:49",
-     "equipe": "Équipe 1",
-     "evenement": "📋 Planning — Activité \"Sous Terre\" affectée à : Toute l'équipe (Équipe 1)",
-     "fait": false,
-     "id": "ID_16",
-     "isoTimestamp": "2026-03-14T08:31:49.800Z",
-     "messageImportant": false,
-     "numero": "016",
-     "secretaire": "Système"
-    },
-    {
      "categorie": "personnel",
      "dateHeure": "14/03/2026 09:32:52",
      "evenement": "Arrivée de : PETIT Félix",
      "fait": false,
-     "id": "ID_17",
+     "id": "ID_16",
      "isoTimestamp": "2026-03-14T08:32:52.000Z",
      "messageImportant": false,
-     "numero": "017",
+     "numero": "016",
      "secretaire": "Système"
     },
     {
@@ -277,10 +265,10 @@
      "dateHeure": "14/03/2026 09:33:56",
      "evenement": "➕ Ajout à Équipe 2 : PETIT Félix",
      "fait": false,
-     "id": "ID_18",
+     "id": "ID_17",
      "isoTimestamp": "2026-03-14T08:33:56.000Z",
      "messageImportant": false,
-     "numero": "018",
+     "numero": "017",
      "secretaire": "Système"
     },
     {
@@ -288,10 +276,10 @@
      "dateHeure": "14/03/2026 09:34:58",
      "evenement": "✂️ Scission Équipe 1 → Équipe 1B\nMembres détachés : BERNARD Bruno, DUBOIS Chloé",
      "fait": false,
-     "id": "ID_19",
+     "id": "ID_18",
      "isoTimestamp": "2026-03-14T08:34:58.000Z",
      "messageImportant": false,
-     "numero": "019",
+     "numero": "018",
      "secretaire": "Système"
     },
     {
@@ -300,10 +288,10 @@
      "equipe": "Équipe 1B",
      "evenement": "📍 Position initiale Équipe 1B (au moment de la scission)\nDernier point connu de Équipe 1",
      "fait": false,
-     "id": "ID_20",
+     "id": "ID_19",
      "isoTimestamp": "2026-03-14T08:34:28.000Z",
      "messageImportant": false,
-     "numero": "020",
+     "numero": "019",
      "pointPhone": "C",
      "secretaire": "Système"
     },
@@ -313,10 +301,10 @@
      "equipe": "Équipe 2",
      "evenement": "🔚 Dissolution Équipe 2\nMembres: THOMAS David, ROBERT Emma, PETIT Félix",
      "fait": false,
-     "id": "ID_21",
+     "id": "ID_20",
      "isoTimestamp": "2026-03-14T08:35:59.000Z",
      "messageImportant": false,
-     "numero": "021",
+     "numero": "020",
      "pointPhone": "PC - Poste de Commandement",
      "secretaire": "Système"
     },
@@ -329,10 +317,10 @@
      "fait": false,
      "fichier": null,
      "heureRappel": "",
-     "id": "ID_22",
+     "id": "ID_21",
      "isoTimestamp": "2026-03-14T09:06:01.600Z",
      "messageImportant": false,
-     "numero": "022",
+     "numero": "021",
      "personneConcernee": "",
      "pointPhone": "A",
      "secretaire": "Secrétaire TEST"
@@ -343,10 +331,10 @@
      "equipe": "Équipe 1",
      "evenement": "📋 Planning — Activité \"Approche\" affectée à : Toute l'équipe (Équipe 1)",
      "fait": false,
-     "id": "ID_23",
+     "id": "ID_22",
      "isoTimestamp": "2026-03-14T09:06:02.600Z",
      "messageImportant": false,
-     "numero": "023",
+     "numero": "022",
      "secretaire": "Système"
     },
     {
@@ -354,10 +342,10 @@
      "dateHeure": "14/03/2026 10:08:06",
      "evenement": "Départ de : DUBOIS Chloé",
      "fait": false,
-     "id": "ID_24",
+     "id": "ID_23",
      "isoTimestamp": "2026-03-14T09:08:06.300Z",
      "messageImportant": false,
-     "numero": "024",
+     "numero": "023",
      "secretaire": "Système"
     },
     {
@@ -365,10 +353,10 @@
      "dateHeure": "14/03/2026 10:09:09",
      "evenement": "🍽️ Activité \"Repas - Déjeuner\" affectée à : MARTIN Alice",
      "fait": false,
-     "id": "ID_25",
+     "id": "ID_24",
      "isoTimestamp": "2026-03-14T09:09:09.800Z",
      "messageImportant": false,
-     "numero": "025",
+     "numero": "024",
      "secretaire": "Système"
     },
     {
@@ -376,10 +364,10 @@
      "dateHeure": "14/03/2026 10:09:11",
      "evenement": "📅 Activité \"Repas - Déjeuner\" prolongée (recopie) pour : MARTIN Alice",
      "fait": false,
-     "id": "ID_26",
+     "id": "ID_25",
      "isoTimestamp": "2026-03-14T09:09:11.300Z",
      "messageImportant": false,
-     "numero": "026",
+     "numero": "025",
      "secretaire": "Système"
     },
     {
@@ -387,10 +375,10 @@
      "dateHeure": "14/03/2026 10:14:11",
      "evenement": "🔒 CLÔTURE DU SECOURS — Gouffre du Test\nDate et heure de clôture : 14/03/2026 10:14:11",
      "fait": false,
-     "id": "ID_27",
+     "id": "ID_26",
      "isoTimestamp": "2026-03-14T09:14:11.300Z",
      "messageImportant": true,
-     "numero": "027",
+     "numero": "026",
      "secretaire": "Système"
     }
    ],
@@ -442,7 +430,7 @@
     "nomCavite": "Gouffre du Test",
     "typeSecours": "exercice"
    },
-   "nextEventNumber": 28,
+   "nextEventNumber": 27,
    "nextPermanentNumber": 7,
    "planning": {
     "EXT-001": [

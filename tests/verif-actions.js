@@ -352,6 +352,52 @@ const base = () => {
     verifier('Topo : position hors de l’image refusée', /hors/.test(erreurTopo || ''));
     e = appliquer(e, { type: 'POINTS_PHONE/MODIFIER', ancienneLettre: 'T', lettre: 'U', nom: 'Puits', typePP: 'souterre' });
     verifier('Topo : la position suit le point phone renommé', !!e.topos[0].positions.U && !e.topos[0].positions.T);
+    // Repères (point chaud, tente, victime…)
+    e = appliquer(e, { type: 'TOPOS/AJOUTER_REPERE', id: topoTest.id, repere: { id: 'r1', type: 'pointchaud', nom: ' Point chaud du P40 ', x: 0.123456, y: 0.4 }, heure: iso(10) });
+    verifier('Topo : repère ajouté', e.topos[0].reperes.length === 1 && e.topos[0].reperes[0].nom === 'Point chaud du P40' && e.topos[0].reperes[0].x === 0.1235 && e.topos[0].reperes[0].heure === iso(10));
+    erreurTopo = null;
+    try { reducteurDonnees(e, { type: 'TOPOS/AJOUTER_REPERE', id: topoTest.id, repere: { id: 'r2', type: 'piscine', x: 0.1, y: 0.1 } }); } catch (x) { erreurTopo = x.message; }
+    verifier('Topo : type de repère inconnu refusé', /invalide/.test(erreurTopo || ''));
+    e = appliquer(e, { type: 'TOPOS/AJOUTER_REPERE', id: topoTest.id, repere: { id: 'r2', type: 'victime', nom: 'M. DUPONT', x: 0.5, y: 0.5 }, heure: iso(11) });
+    e = appliquer(e, { type: 'TOPOS/MODIFIER_REPERE', id: topoTest.id, idRepere: 'r2', champs: { x: 0.6, y: 0.7 } });
+    verifier('Topo : repère déplacé, nom et type gardés', JSON.stringify(e.topos[0].reperes[1]) === JSON.stringify({ id: 'r2', type: 'victime', nom: 'M. DUPONT', x: 0.6, y: 0.7, heure: iso(11) }));
+    e = appliquer(e, { type: 'TOPOS/MODIFIER_REPERE', id: topoTest.id, idRepere: 'r1', champs: { type: 'tente', nom: 'Tente' } });
+    verifier('Topo : repère modifié', e.topos[0].reperes[0].type === 'tente' && e.topos[0].reperes[0].nom === 'Tente' && e.topos[0].reperes[0].x === 0.1235);
+    e = appliquer(e, { type: 'TOPOS/SUPPRIMER_REPERE', id: topoTest.id, idRepere: 'r1' });
+    verifier('Topo : repère supprimé', e.topos[0].reperes.length === 1 && e.topos[0].reperes[0].id === 'r2');
+    // Ventilation (sens du courant d'air) et civière portée par une équipe, avec l'historique des porteurs
+    e = appliquer(e, { type: 'TOPOS/AJOUTER_REPERE', id: topoTest.id, repere: { id: 'r3', type: 'ventilation', nom: '', x: 0.3, y: 0.3, angle: -90 }, heure: iso(11) });
+    e = appliquer(e, { type: 'TOPOS/MODIFIER_REPERE', id: topoTest.id, idRepere: 'r3', champs: { angle: 450 } });
+    verifier('Topo : ventilation, sens du courant d’air', e.topos[0].reperes[1].angle === 90);
+    e = appliquer(e, { type: 'TOPOS/AJOUTER_REPERE', id: topoTest.id, repere: { id: 'r4', type: 'civiere', nom: '', x: 0.9, y: 0.9, equipe: 'Équipe 3' }, heure: iso(12) });
+    e = appliquer(e, { type: 'TOPOS/MODIFIER_REPERE', id: topoTest.id, idRepere: 'r4', champs: { equipe: '', x: 0.6, y: 0.7 }, heure: iso(13) });
+    e = appliquer(e, { type: 'TOPOS/MODIFIER_REPERE', id: topoTest.id, idRepere: 'r4', champs: { equipe: 'Équipe 5' }, heure: iso(14) });
+    e = appliquer(e, { type: 'TOPOS/MODIFIER_REPERE', id: topoTest.id, idRepere: 'r4', champs: { equipe: 'Équipe 5', nom: 'Civière 1' }, heure: iso(15) });
+    e = appliquer(e, { type: 'TOPOS/MODIFIER_REPERE', id: topoTest.id, idRepere: 'r4', champs: { avecVictime: true }, heure: iso(16) });
+    const civ = e.topos[0].reperes[2];
+    verifier('Topo : civière, équipes qui l’ont portée, victime installée', civ.equipe === 'Équipe 5' && civ.nom === 'Civière 1' && civ.avecVictime === true
+        && JSON.stringify(civ.porteurs) === JSON.stringify([{ equipe: 'Équipe 3', depuis: iso(12), avecVictime: false }, { equipe: '', depuis: iso(13), avecVictime: false },
+            { equipe: 'Équipe 5', depuis: iso(14), avecVictime: false }, { equipe: 'Équipe 5', depuis: iso(16), avecVictime: true }]));
+    // Type personnalisé : icône et nom portés par le repère
+    e = appliquer(e, { type: 'TOPOS/AJOUTER_REPERE', id: topoTest.id, repere: { id: 'r5', type: 'perso', nom: '', icone: '📡', libelle: ' Relais radio ', x: 0.2, y: 0.2 }, heure: iso(12) });
+    verifier('Topo : repère d’un type personnalisé', e.topos[0].reperes[3].icone === '📡' && e.topos[0].reperes[3].libelle === 'Relais radio');
+    erreurTopo = null;
+    try { reducteurDonnees(e, { type: 'TOPOS/AJOUTER_REPERE', id: topoTest.id, repere: { id: 'r6', type: 'perso', icone: '', libelle: 'X', x: 0.2, y: 0.2 } }); } catch (x) { erreurTopo = x.message; }
+    verifier('Topo : type personnalisé sans icône refusé', /invalide/.test(erreurTopo || ''));
+    e = appliquer(e, { type: 'TOPOS/MODIFIER_REPERE', id: topoTest.id, idRepere: 'r5', champs: { type: 'perso', icone: '🔦', libelle: 'Éclairage' } });
+    verifier('Topo : type personnalisé modifié', e.topos[0].reperes[3].icone === '🔦' && e.topos[0].reperes[3].libelle === 'Éclairage');
+    e = appliquer(e, { type: 'TOPOS/SUPPRIMER_REPERE', id: topoTest.id, idRepere: 'r5' });
+    // Lignes de main courante de la civière (quand l'action apporte idEvenement et horodatage)
+    const nbLignes = e.events.length;
+    e = appliquer(e, { type: 'TOPOS/MODIFIER_REPERE', id: topoTest.id, idRepere: 'r4', champs: { equipe: 'Équipe 6' }, heure: iso(17), horodatage: iso(17), idEvenement: 'civ-1' });
+    e = appliquer(e, { type: 'TOPOS/MODIFIER_REPERE', id: topoTest.id, idRepere: 'r4', champs: { avecVictime: false }, heure: iso(18) });
+    const lignesCiv = e.events.slice(nbLignes);
+    verifier('Topo : civière, ligne de main courante (et aucune sans identifiant)', lignesCiv.length === 1 && lignesCiv[0].id === 'civ-1'
+        && lignesCiv[0].evenement === '🛏️ Civière « Civière 1 » prise en charge par Équipe 6 (avec la victime)' && lignesCiv[0].categorie === 'secours' && !/AUTO/.test(lignesCiv[0].numero));
+    e = appliquer(e, { type: 'TOPOS/SUPPRIMER_REPERE', id: topoTest.id, idRepere: 'r3' });
+    e = appliquer(e, { type: 'TOPOS/SUPPRIMER_REPERE', id: topoTest.id, idRepere: 'r4' });
+    const reperesPartenaire = vm.runInContext('topoPartenaire', contexte)(e).topos[0].reperes;
+    verifier('Topo : les partenaires voient la victime sans sa précision', reperesPartenaire.length === 1 && reperesPartenaire[0].type === 'victime' && reperesPartenaire[0].nom === '' && reperesPartenaire[0].x === 0.6);
     e = appliquer(e, { type: 'TOPOS/RENOMMER', id: topoTest.id, nom: 'Coupe' });
     verifier('Topo : renommée', e.topos[0].nom === 'Coupe');
     e = appliquer(e, { type: 'POINTS_PHONE/SUPPRIMER', lettre: 'U' });

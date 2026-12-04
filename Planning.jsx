@@ -9,7 +9,7 @@ let PlanningTab = ({
     fillPreviewCells, setFillPreviewCells,
     events, nextEventNumber, actions,
     mcMode, mcIdentifiant, setActiveTab, setModalRepos,
-    planningAutoPropagate, setPlanningAutoPropagate
+    planningAutoPropagate, setPlanningAutoPropagate, topos = []
 }) => {
     const totalSlots = getTotalSlots(totalDays, startHour);
     const [sortKey, setSortKey] = useState('entryOrder');
@@ -824,6 +824,8 @@ let PlanningTab = ({
                 masterSauveteursList={masterSauveteursList}
                 setModalRepos={setModalRepos}
                 setActiveTab={setActiveTab}
+                teams={teams}
+                topos={topos}
             />
 
             {/* Tooltip pour la mission de l'équipe */}
@@ -879,7 +881,9 @@ const PaletteActivites = ({
     mcIdentifiant,
     masterSauveteursList,
     setModalRepos,
-    setActiveTab
+    setActiveTab,
+    teams = [],
+    topos = []
 }) => {
     
     const handleActivityClick = (activityId) => {
@@ -892,6 +896,13 @@ const PaletteActivites = ({
         if (selectedCells.size > 0) {
             console.log('>>> Applying activity to', selectedCells.size, 'selected cells');
             const activity = ACTIVITIES.find(a => a.id === activityId);
+            // Brancardage sans la victime dans la civière de l'équipe : alerte (demande du 04/12/2026)
+            if (activityId === 'brancardage') {
+                const nomsEquipes = [...selectedCells].map(k => sauveteurToTeamMap[k.split('|')[0]])
+                    .map(idEq => (teams.find(t => t.id === idEq) || {}).name);
+                const alerte = alerteBrancardageSansVictime(civieresDuSecours(topos), nomsEquipes);
+                if (alerte && !window.confirm(alerte + '\n\nSi la victime est dans la civière, indiquez-le d\'abord (onglet Topo, ou main courante sous le champ Équipe).\n\nMettre quand même en Brancardage ?')) return;
+            }
             
             // Collecter les sauveteurs concernés AVANT de modifier le planning
             const sauveteursConcernes = [];
