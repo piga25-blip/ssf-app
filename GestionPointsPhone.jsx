@@ -52,9 +52,23 @@ let GestionPointsPhoneModal = ({ pointsPhone, events, actions, onClose }) => {
 
     const supprimerPointPhone = (pp) => {
         const displayText = typeof pp === 'object' ? `${pp.lettre} - ${pp.nom}` : pp;
-        if (window.confirm(`Voulez-vous vraiment supprimer "${displayText}" ?`)) {
+        if (window.confirm(`Voulez-vous vraiment supprimer "${displayText}" ?
+
+Un point phone démonté sur le terrain se signale plutôt avec 📵 : il reste alors sur la topo et dans l'historique.`)) {
             actions.supprimerPointPhone(lettrePP(pp));
         }
+    };
+
+    // Démonté sur le terrain (transmissions coupées) ou remis en service : ligne de main courante, gardé sur la topo
+    const basculerDemontage = (pp) => {
+        const displayText = typeof pp === 'object' ? `${pp.lettre} - ${pp.nom}` : pp;
+        const demonte = !(typeof pp === 'object' && pp.demonte);
+        if (!window.confirm(demonte
+            ? `📵 Point phone "${displayText}" démonté : transmissions coupées ?
+
+Il ne sera plus proposé dans la main courante, mais reste sur la topo et dans l'historique. Une ligne est écrite dans la main courante.`
+            : `🔁 Remettre en service le point phone "${displayText}" ?`)) return;
+        actions.demonterPointPhone(lettrePP(pp), demonte, '');
     };
 
     const [editAvant, setEditAvant] = useState(null); // point phone tel qu'à l'ouverture (« modifié entre-temps »)
@@ -254,9 +268,21 @@ let GestionPointsPhoneModal = ({ pointsPhone, events, actions, onClose }) => {
                                                             style={{width:'44px',textAlign:'center',padding:'2px 4px',border:'1px solid #93c5fd',borderRadius:'4px',fontSize:'13px',fontWeight:'700',color:'#1d4ed8',backgroundColor:'#eff6ff',cursor:'text'}}
                                                         />
                                                         <span style={{width:'32px',fontWeight:'700',color:'#1e40af',fontSize:'14px'}}>{typeof pp === 'object' ? pp.lettre : pp}</span>
-                                                        <span className="flex-1 text-sm text-gray-700 truncate">{typeof pp === 'object' ? pp.nom : ''}</span>
+                                                        <span className="flex-1 text-sm text-gray-700 truncate" style={typeof pp === 'object' && pp.demonte ? { textDecoration: 'line-through', color: '#9ca3af' } : undefined}>
+                                                            {typeof pp === 'object' ? pp.nom : ''}
+                                                        </span>
+                                                        {typeof pp === 'object' && pp.demonte && (
+                                                            <span data-pp-demonte-liste={pp.lettre} className="text-xs font-semibold text-red-700 whitespace-nowrap">
+                                                                📵 démonté{pp.demonte.heure ? ' ' + new Date(pp.demonte.heure).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }) : ''}
+                                                            </span>
+                                                        )}
                                                         <span title={typePP} style={{width:'28px',textAlign:'center',padding:'1px 4px',borderRadius:'4px',backgroundColor:typeBadge.bg,color:'white',fontSize:'13px'}}>{typeBadge.label}</span>
-                                                        <div className="flex gap-2" style={{width:'120px',justifyContent:'flex-end'}}>
+                                                        <div className="flex gap-2" style={{width:'150px',justifyContent:'flex-end'}}>
+                                                            {lettrePP(pp) !== 'PC' && (
+                                                                <button data-basculer-demontage={lettrePP(pp)} onClick={() => basculerDemontage(pp)}
+                                                                    title={typeof pp === 'object' && pp.demonte ? 'Remettre en service' : 'Démonté sur le terrain : transmissions coupées'}
+                                                                    className="text-gray-700 hover:text-blue-800 font-semibold text-xs">{typeof pp === 'object' && pp.demonte ? '🔁' : '📵'}</button>
+                                                            )}
                                                             <button onClick={() => commencerModification(realIdx, pp)} className="text-blue-600 hover:text-blue-800 font-semibold text-xs">✏️ Modifier</button>
                                                             <button onClick={() => supprimerPointPhone(pp)} className="text-red-600 hover:text-red-800 font-semibold text-xs">🗑️</button>
                                                         </div>

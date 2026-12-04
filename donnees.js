@@ -34,10 +34,12 @@ const ACTIONS_SAISIE_DISTANTE = [
     // Inscriptions (lot 3)
     'SAUVETEURS/LISTE_AJOUTER', 'SAUVETEURS/LISTE_MODIFIER', 'SAUVETEURS/LISTE_SUPPRIMER', 'SAUVETEURS/ARRIVEE', 'SAUVETEURS/DEPART',
     // Points phones (lot 3)
-    'POINTS_PHONE/AJOUTER', 'POINTS_PHONE/MODIFIER', 'POINTS_PHONE/CHANGER_ORDRE', 'POINTS_PHONE/SUPPRIMER',
+    'POINTS_PHONE/AJOUTER', 'POINTS_PHONE/MODIFIER', 'POINTS_PHONE/CHANGER_ORDRE', 'POINTS_PHONE/SUPPRIMER', 'POINTS_PHONE/DEMONTER',
     // Équipes (lot 3)
     'EQUIPES/CREER', 'EQUIPES/MODIFIER', 'EQUIPES/DISSOUDRE', 'EQUIPES/REACTIVER', 'EQUIPES/AJOUTER_MEMBRES',
     'EQUIPES/LIBERER_MEMBRE', 'EQUIPES/DEPLACER_MEMBRE', 'EQUIPES/REORDONNER_MEMBRES', 'EQUIPES/SCINDER',
+    // Civière confiée à une équipe depuis la main courante ou la création d'équipe, ou nouvelle civière (décembre 2026)
+    'TOPOS/MODIFIER_REPERE', 'TOPOS/AJOUTER_REPERE',
     // Planning (lot 3)
     'PLANNING/AFFECTER', 'PLANNING/RECOPIER', 'PLANNING/COMBLER_CRENEAUX',
 ];
@@ -96,6 +98,13 @@ const formaterNumeroMC = (etat, n, avecPrefixe = true) => {
 const dateHeureFr = (iso) => new Date(iso).toLocaleString('fr-FR');
 
 // Ligne de main courante créée par le système (numéro attribué à l'application de l'action)
+// Texte de la main courante d'un point phone démonté ou remis en service
+const texteDemontage = (pp, demonte, equipe) => {
+    const nom = `${pp.lettre}${pp.nom ? ' – ' + pp.nom : ''}`;
+    return demonte ? `📵 Point phone ${nom} démonté${equipe ? ' par ' + equipe : ''} : transmissions coupées`
+        : `🔁 Point phone ${nom} remis en service${equipe ? ' par ' + equipe : ''}`;
+};
+
 const evenementSysteme = (etat, a, champs, avecPrefixe = true) => ({
     id: a.idEvenement,
     isoTimestamp: a.horodatage,
@@ -140,6 +149,29 @@ const ligneTransmise = (etat, e) => !!e && e.transmission !== 'non'
     && (e.transmission === 'oui' || categoriesPartagees(etat).includes(e.categorie || 'autre'));
 // Onglet Topo partagé avec les partenaires (case dans la fenêtre « 🤝 Extrait pour un partenaire ») :
 // non partagé tant que le poste principal ne l'a pas coché.
+// Types de repères posés sur une topo (libellés et couleurs : Topo.jsx)
+// civiere : portée par une équipe (equipe), vide ou avec la victime (avecVictime), avec l'historique
+// (porteurs : { equipe, depuis, avecVictime } à chaque changement d'équipe ou de chargement) ;
+// ventilation : sens du courant d'air (angle en degrés, 0 = vers la droite, 90 = vers le bas).
+// perso : type ajouté par le gestionnaire, le repère porte son icône et son libellé (icone, libelle).
+const TYPES_REPERES = ['victime', 'civiere', 'pointchaud', 'tente', 'materiel', 'desobstruction', 'plongee', 'ventilation', 'danger', 'autre', 'perso'];
+const typePersoRepere = (r) => {
+    const icone = String(r.icone || '').trim(), libelle = String(r.libelle || '').trim();
+    if (!icone || icone.length > 16 || !libelle) refuser('Type de repère personnalisé invalide (icône et nom)');
+    return { icone, libelle: libelle.slice(0, 40) };
+};
+// Ligne de main courante d'un changement de civière (équipe qui la porte, victime installée ou retirée)
+// lieu : « point phone B – Galerie » où la civière est posée (donné par l'écran, facultatif)
+const texteCiviere = (r, avant, lieu) => {
+    const nom = r.nom ? `Civière « ${r.nom} »` : 'Civière';
+    const charge = r.avecVictime ? ' (avec la victime)' : ' (vide)';
+    if (!avant) return `🛏️ ${nom} mise en place${r.equipe ? `, portée par ${r.equipe}` : ''}${charge}`;
+    const morceaux = [];
+    if ((avant.equipe || '') !== (r.equipe || '')) morceaux.push(r.equipe ? `🛏️ ${nom} prise en charge par ${r.equipe}${charge}` : `🛏️ ${nom} posée${avant.equipe ? ` par ${avant.equipe}` : ''}${lieu ? ` au ${lieu}` : ''}${charge}`);
+    if (!!avant.avecVictime !== !!r.avecVictime) morceaux.push(r.avecVictime ? `🆘 Victime installée dans la civière${r.nom ? ` « ${r.nom} »` : ''}${r.equipe ? ` (portée par ${r.equipe})` : ''}` : `🛏️ Victime retirée de la civière${r.nom ? ` « ${r.nom} »` : ''}`);
+    return morceaux.join(' — ');
+};
+const angleRepere = (a) => ((Math.round(Number(a)) % 360) + 360) % 360;
 const topoPartagee = (etat) => {
     const p = etat && etat.missionInfo && etat.missionInfo.partagePartenaires;
     return !!(p && p.topo);
@@ -150,9 +182,12 @@ const topoPartagee = (etat) => {
 const topoPartenaire = (etat) => {
     const lettre = (pp) => (pp && typeof pp === 'object') ? pp.lettre : (pp ? String(pp).split(' - ')[0].trim() : '');
     return {
-        topos: (etat.topos || []).map(t => ({ id: t.id, nom: t.nom, fichier: t.fichier, largeur: t.largeur, hauteur: t.hauteur, positions: t.positions || {} })),
+        // Repères : le nom donné à la victime n'est pas transmis (les partenaires voient « Victime »)
+        topos: (etat.topos || []).map(t => ({ id: t.id, nom: t.nom, fichier: t.fichier, largeur: t.largeur, hauteur: t.hauteur, positions: t.positions || {},
+            reperes: (t.reperes || []).map(r => ({ id: r.id, type: r.type, nom: r.type === 'victime' ? '' : (r.nom || ''), x: r.x, y: r.y, heure: r.heure || '',
+                ...(r.angle !== undefined ? { angle: r.angle } : {}), ...(r.type === 'perso' ? { icone: r.icone, libelle: r.libelle } : {}), ...(r.type === 'civiere' ? { equipe: r.equipe || '', avecVictime: !!r.avecVictime, porteurs: r.porteurs || [] } : {}) })) })),
         pointsPhone: (etat.pointsPhone || []).filter(pp => lettre(pp)).map(pp => (typeof pp === 'object'
-            ? { lettre: pp.lettre, nom: pp.nom || '', typePP: pp.typePP || '', sousTerre: !!pp.sousTerre, estEntree: !!pp.estEntree }
+            ? { lettre: pp.lettre, nom: pp.nom || '', typePP: pp.typePP || '', sousTerre: !!pp.sousTerre, estEntree: !!pp.estEntree, ...(pp.demonte ? { demonte: { heure: pp.demonte.heure || '' } } : {}) }
             : { lettre: lettre(pp), nom: '' })),
         equipes: (etat.teams || []).filter(t => t && t.status !== 'dissolved').map(t => ({
             name: t.name, status: t.status || 'active', mission: t.mission || '', typeMission: t.typeMission || '', nbMembres: (t.members || []).length,
@@ -461,6 +496,7 @@ const ACTIONS_DONNEES = {
         const nouveau = {
             lettre, nom, typePP, sousTerre: typePP === 'souterre', estEntree: typePP === 'entree' || typePP === 'sortie',
             ordre: typeof ancien === 'object' && ancien.ordre !== undefined ? ancien.ordre : position,
+            ...(typeof ancien === 'object' && ancien.demonte ? { demonte: ancien.demonte } : {}),
         };
         const nouvelAffichage = `${lettre} - ${nom}`;
         return {
@@ -474,6 +510,28 @@ const ACTIONS_DONNEES = {
                 const r = { ...p, [lettre]: p[ancienneLettre] }; delete r[ancienneLettre]; return r;
             }),
         };
+    },
+
+    // Point phone démonté (l'équipe coupe les transmissions) ou remis en service (demande du 04/12/2026) :
+    // il n'est pas supprimé — il reste dans l'historique et sur les topos (trajets, parcours de la civière)
+    // a.demonte : true (démonté) ou false (remis en service) ; a.equipe : équipe qui le fait (facultatif)
+    // a.idEvenement absent : la ligne de main courante est déjà écrite par le formulaire
+    'POINTS_PHONE/DEMONTER'(etat, a) {
+        const { lettre, demonte, equipe, horodatage } = a;
+        if (lettre === 'PC') refuser('Le point phone du PC ne se démonte pas.');
+        const position = etat.pointsPhone.findIndex(pp => lettrePointPhone(pp) === lettre);
+        if (position < 0) refuser(`Le point phone « ${lettre} » n'existe plus (supprimé sur un autre poste ?).`);
+        const ancien = etat.pointsPhone[position];
+        const objet = typeof ancien === 'object' ? ancien : { lettre, nom: '', typePP: '', sousTerre: false, estEntree: false, ordre: position };
+        if (!!objet.demonte === !!demonte) return etat;   // déjà dans cet état (autre poste)
+        const nouveau = { ...objet };
+        if (demonte) nouveau.demonte = { heure: horodatage || '', equipe: String(equipe || '') };
+        else delete nouveau.demonte;
+        const etat2 = { ...etat, pointsPhone: etat.pointsPhone.map((pp, i) => i === position ? nouveau : pp) };
+        if (!a.idEvenement) return etat2;
+        return { ...etat2, events: [...etat2.events, evenementSysteme(etat2, a, {
+            categorie: 'communication', pointPhone: `${lettre} - ${objet.nom || ''}`, equipe: String(equipe || ''),
+            evenement: texteDemontage(objet, demonte, equipe) })] };
     },
 
     'POINTS_PHONE/CHANGER_ORDRE'(etat, { lettre, ordre }) {
@@ -519,6 +577,69 @@ const ACTIONS_DONNEES = {
             if (retirer) delete positions[lettre]; else positions[lettre] = { x: Math.round(x * 10000) / 10000, y: Math.round(y * 10000) / 10000 };
             return { ...t, positions };
         }) };
+    },
+
+    // Repères d'une topo (point chaud, tente, victime…, demande du 03/12/2026) : propres à chaque topo
+    // (plan et coupe ont chacun les leurs). repere : { id, type, nom, x, y } ; heure : heure de pose.
+    'TOPOS/AJOUTER_REPERE'(etat, a) {
+        const { id, repere, heure } = a;
+        if (!(etat.topos || []).some(t => t.id === id)) refuser('Cette topo n’existe plus (supprimée sur un autre poste ?).');
+        if (!repere || !repere.id || !TYPES_REPERES.includes(repere.type)) refuser('Repère invalide');
+        if (!(repere.x >= 0 && repere.x <= 1 && repere.y >= 0 && repere.y <= 1)) refuser('Position hors de la topo');
+        const nouveau = { id: String(repere.id), type: repere.type, nom: String(repere.nom || '').trim().slice(0, 80),
+            x: Math.round(repere.x * 10000) / 10000, y: Math.round(repere.y * 10000) / 10000, heure: heure || '' };
+        if (repere.type === 'perso') Object.assign(nouveau, typePersoRepere(repere));
+        if (repere.type === 'ventilation') nouveau.angle = angleRepere(repere.angle || 0);
+        if (repere.type === 'civiere') {
+            nouveau.equipe = String(repere.equipe || '');
+            nouveau.avecVictime = !!repere.avecVictime;
+            nouveau.porteurs = nouveau.equipe || nouveau.avecVictime ? [{ equipe: nouveau.equipe, depuis: heure || '', avecVictime: nouveau.avecVictime }] : [];
+        }
+        if ((etat.topos.find(t => t.id === id).reperes || []).some(r => r.id === nouveau.id)) return etat;
+        // Civière : une ligne de main courante (si l'action en apporte l'identifiant)
+        const ligne = nouveau.type === 'civiere' && a.idEvenement ? [evenementSysteme(etat, a, { categorie: 'secours', evenement: texteCiviere(nouveau, null) })] : [];
+        return { ...etat, events: ligne.length ? [...etat.events, ...ligne] : etat.events,
+            topos: etat.topos.map(t => t.id !== id ? t : { ...t, reperes: [...(t.reperes || []), nouveau] }) };
+    },
+
+    // Modifie un repère : nom, type et/ou position (déplacement à la souris) ; ce qui n'est pas donné ne change pas
+    // Civière : champs.equipe ('' = posée) ou champs.avecVictime (victime installée ou retirée) ajoute une ligne
+    // à l'historique, à l'heure donnée
+    // a.idEvenement absent (ligne déjà écrite par la main courante) : pas de ligne supplémentaire
+    'TOPOS/MODIFIER_REPERE'(etat, a) {
+        const { id, idRepere, champs = {}, heure } = a;
+        const topo = (etat.topos || []).find(t => t.id === id);
+        if (!topo) refuser('Cette topo n’existe plus (supprimée sur un autre poste ?).');
+        if (!(topo.reperes || []).some(r => r.id === idRepere)) refuser('Ce repère n’existe plus (supprimé sur un autre poste ?).');
+        if (champs.type !== undefined && !TYPES_REPERES.includes(champs.type)) refuser('Type de repère invalide');
+        const bouge = champs.x !== undefined || champs.y !== undefined;
+        if (bouge && !(champs.x >= 0 && champs.x <= 1 && champs.y >= 0 && champs.y <= 1)) refuser('Position hors de la topo');
+        if (champs.angle !== undefined && !isFinite(Number(champs.angle))) refuser('Sens du courant d’air invalide');
+        const perso = champs.type === 'perso' ? typePersoRepere(champs) : null;
+        if (champs.avecVictime !== undefined && typeof champs.avecVictime !== 'boolean') refuser('Chargement de la civière invalide');
+        const porteurs = (r) => {
+            const equipe = champs.equipe === undefined ? (r.equipe || '') : String(champs.equipe || '');
+            const avecVictime = champs.avecVictime === undefined ? !!r.avecVictime : champs.avecVictime;
+            if (equipe === (r.equipe || '') && avecVictime === !!r.avecVictime) return {};
+            return { equipe, avecVictime, porteurs: [...(r.porteurs || []), { equipe, depuis: heure || '', avecVictime }] };
+        };
+        const ancien = topo.reperes.find(r => r.id === idRepere);
+        const etat2 = { ...etat, topos: etat.topos.map(t => t.id !== id ? t : { ...t, reperes: t.reperes.map(r => r.id !== idRepere ? r : {
+            ...r,
+            ...(champs.type !== undefined ? { type: champs.type } : {}),
+            ...(perso || {}),
+            ...(champs.nom !== undefined ? { nom: String(champs.nom || '').trim().slice(0, 80) } : {}),
+            ...(bouge ? { x: Math.round(champs.x * 10000) / 10000, y: Math.round(champs.y * 10000) / 10000 } : {}),
+            ...(champs.angle !== undefined ? { angle: angleRepere(champs.angle) } : {}),
+            ...porteurs(r),
+        }) }) };
+        const nouveau = etat2.topos.find(t => t.id === id).reperes.find(r => r.id === idRepere);
+        const texte = ancien.type === 'civiere' && a.idEvenement ? texteCiviere(nouveau, ancien, a.lieu ? String(a.lieu).slice(0, 80) : '') : '';
+        return texte ? { ...etat2, events: [...etat2.events, evenementSysteme(etat2, a, { categorie: 'secours', evenement: texte })] } : etat2;
+    },
+
+    'TOPOS/SUPPRIMER_REPERE'(etat, { id, idRepere }) {
+        return { ...etat, topos: (etat.topos || []).map(t => t.id !== id ? t : { ...t, reperes: (t.reperes || []).filter(r => r.id !== idRepere) }) };
     },
 
     // ===== Secrétaires =====
@@ -631,11 +752,12 @@ const ACTIONS_DONNEES = {
     // ===== Planning depuis la main courante =====
 
     // Activité affectée aux membres d'une équipe (fenêtre « Mise à jour planning » après une
-    // ligne de progression) + ligne de main courante (construite par l'appelant)
+    // ligne de progression) + ligne de main courante (construite par l'appelant ; absente quand
+    // l'activité ne change pas, demande du 04/12/2026)
     'PLANNING/AFFECTER_DEPUIS_MC'(etat, { evenement, ids, activite, slot }) {
         const planning = { ...etat.planning };
         ids.forEach(id => { if (planning[id]) planning[id] = affecterCreneau(planning[id], slot, activite); });
-        return { ...etat, planning, events: [...etat.events, evenement] };
+        return { ...etat, planning, events: evenement ? [...etat.events, evenement] : etat.events };
     },
 
     // ===== Planning (grille) =====
@@ -961,12 +1083,28 @@ const creerActionsDonnees = (dispatch) => {
         ajouterPointPhone: (lettre, nom, typePP, ordreSaisi) => dispatch({ type: 'POINTS_PHONE/AJOUTER', lettre, nom, typePP, ordreSaisi }),
         supprimerPointPhone: (lettre) => dispatch({ type: 'POINTS_PHONE/SUPPRIMER', lettre }),
         modifierPointPhone: (ancienneLettre, lettre, nom, typePP) => dispatch({ type: 'POINTS_PHONE/MODIFIER', ancienneLettre, lettre, nom, typePP }),
+        // options.sansLigneMC : la ligne de main courante est écrite par le formulaire de la main courante
+        demonterPointPhone: (lettre, demonte, equipe, options = {}) => {
+            const lm = ligneMC();
+            return dispatch({ type: 'POINTS_PHONE/DEMONTER', lettre, demonte: !!demonte, equipe: equipe || '', ...(options.sansLigneMC ? { horodatage: lm.horodatage } : lm) });
+        },
         changerOrdrePointPhone: (lettre, ordre) => dispatch({ type: 'POINTS_PHONE/CHANGER_ORDRE', lettre, ordre }),
         viderPointsPhone: () => dispatch({ type: 'POINTS_PHONE/VIDER' }),
         // Topographies (l'ajout passe par le serveur, qui enregistre l'image : voir Topo.jsx)
         renommerTopo: (id, nom) => dispatch({ type: 'TOPOS/RENOMMER', id, nom }),
         supprimerTopo: (id) => dispatch({ type: 'TOPOS/SUPPRIMER', id }),
         placerPointPhoneTopo: (id, lettre, x, y) => dispatch({ type: 'TOPOS/PLACER_POINT_PHONE', id, lettre, x, y }),
+        // options.sansLigneMC : la ligne de main courante est déjà écrite par l'écran (civière créée depuis la main courante)
+        ajouterRepereTopo: (id, type, nom, x, y, plus = {}, options = {}) => {
+            const lm = ligneMC();
+            return dispatch({ type: 'TOPOS/AJOUTER_REPERE', id, repere: { ...plus, id: nouvelId(), type, nom, x, y }, heure: lm.horodatage, ...(options.sansLigneMC ? {} : lm) });
+        },
+        // options.sansLigneMC : la ligne de main courante est déjà écrite par l'écran (formulaire de la main courante)
+        modifierRepereTopo: (id, idRepere, champs, options = {}) => {
+            const lm = ligneMC();
+            return dispatch({ type: 'TOPOS/MODIFIER_REPERE', id, idRepere, champs, heure: lm.horodatage, ...(options.sansLigneMC ? {} : lm), ...(options.lieu ? { lieu: options.lieu } : {}) });
+        },
+        supprimerRepereTopo: (id, idRepere) => dispatch({ type: 'TOPOS/SUPPRIMER_REPERE', id, idRepere }),
         // Main courante (lignes construites par les écrans : identifiant, numéro et heure compris)
         ajouterLigneMC: (evenement) => dispatch({ type: 'MC/AJOUTER', evenement }),
         recopierLigneMC: (evenement) => dispatch({ type: 'MC/RECOPIER', evenement }),

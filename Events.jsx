@@ -523,8 +523,11 @@ let MainCouranteTab = ({
     isDraggingAlert, setIsDraggingAlert, dragStartPos, setDragStartPos,
     showGestionPointsPhone, setShowGestionPointsPhone,
     planning, startHour, totalDays, activeSauveteurIds,
-    modalRepos, setModalRepos
+    modalRepos, setModalRepos, topos = []
 }) => {
+    // Civière (onglet Topo) : l'équipe de la ligne la prend, y installe la victime ou la pose
+    const civieresMC = civieresDuSecours(topos);
+    const [civiereMC, setCiviereMC] = useState({ choix: '', id: '' });
     const [formData, setFormData] = useState({
         secretaire: '',
         messageImportant: false,
@@ -1162,7 +1165,48 @@ let MainCouranteTab = ({
         }, 250);
     };
 
+    // ===== Point phone où se trouve l'équipe de la ligne (demande du 04/12/2026) =====
+    const lettrePP = (pp) => typeof pp === 'object' && pp ? pp.lettre : String(pp || '').split(' - ')[0].trim();
+    // Point phone démonté (transmissions coupées) : { heure, equipe } ou null
+    const demontagePP = (lettre) => { const pp = lettre && pointsPhone.find(p => lettrePP(p) === lettre); return pp && typeof pp === 'object' && pp.demonte ? pp.demonte : null; };
+    const heureCourte = (iso) => { const d = new Date(iso || 0); return iso && !isNaN(d) ? d.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }) : ''; };
+    // Démontage (ou remise en service) du point phone de la ligne : { lettre, demonte } ou null
+    const [demontageMC, setDemontageMC] = useState(null);
+    const ppEquipeMC = useMemo(() => {
+        if (!formData.equipe) return {};
+        const der = events.filter(e => e.equipe === formData.equipe && e.pointPhone)
+            .sort((a, b) => new Date(b.isoTimestamp || 0) - new Date(a.isoTimestamp || 0))[0];
+        if (!der) return {};
+        const lettre = lettrePP(der.pointPhone);
+        const pp = pointsPhone.find(p => lettrePP(p) === lettre);
+        const valeur = pp && typeof pp === 'object' ? `${pp.lettre} - ${pp.nom}` : (typeof der.pointPhone === 'object' ? `${der.pointPhone.lettre} - ${der.pointPhone.nom}` : String(der.pointPhone));
+        const d = new Date(der.isoTimestamp || 0);
+        return { lettre, valeur, heure: isNaN(d) ? '' : d.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }) };
+    }, [formData.equipe, events, pointsPhone]);
+
+    // ===== Civière de la ligne (demande du 04/12/2026) =====
+    // Les champs de la civière s'affichent quand la ligne en parle (civière, victime, brancard…), quand l'équipe
+    // porte une civière, quand elle est de type ASV ou Brancardage, ou quand ses membres sont en Brancardage
+    const equipeFormMC = formData.equipe ? teams.find(t => t.name === formData.equipe && t.status !== 'dissolved') : null;
+    const civiereEquipeMC = civiereDeLEquipe(civieresMC, formData.equipe, Date.now() + 1000);
+    const slotMaintenantMC = typeof indexCreneau === 'function' ? indexCreneau({ startHour }, new Date().toISOString()) : -1;
+    const membresEnBrancardage = !!equipeFormMC && slotMaintenantMC >= 0
+        && (equipeFormMC.members || []).some(id => activiteAuCreneau((planning || {})[id], slotMaintenantMC) === 'brancardage');
+    const afficherCiviereMC = topos.length > 0 && !!formData.equipe && !mcRecopie && (!!civiereMC.choix || !!civiereEquipeMC
+        || parleDeCiviere(formData.evenement) || membresEnBrancardage || (!!equipeFormMC && TYPES_MISSION_CIVIERE.includes(equipeFormMC.typeMission)));
+    // Alerte : l'équipe part (ou reste) en Brancardage sans la victime dans sa civière
+    const [alerteBrancIgnoree, setAlerteBrancIgnoree] = useState('');
+    const civiereChoisieMC = civiereMC.id === ID_NOUVELLE_CIVIERE ? null
+        : (civieresMC.find(c => c.r.id === civiereMC.id) || civieresMC.find(c => c.r.equipe === formData.equipe) || civieresMC[0] || null);
+    const victimeApresMC = civiereMC.choix === 'victime' ? true
+        : civiereMC.choix === 'prend' ? !!(civiereChoisieMC && civiereChoisieMC.r.avecVictime)
+        : civiereMC.choix === 'pose' ? null : !!(civiereEquipeMC && civiereEquipeMC.avecVictime);
+    const brancardageAnnonce = /brancard|evac/.test(sansAccents(formData.evenement)) || membresEnBrancardage;
+    const alerteBrancardageMC = !mcRecopie && !!formData.equipe && brancardageAnnonce && victimeApresMC === false && alerteBrancIgnoree !== formData.equipe
+        ? alerteBrancardageSansVictime(civieresMC, [formData.equipe]) : '';
+
     const handleSubmit = () => {
+        if (alerteBrancardageMC && !window.confirm(alerteBrancardageMC + '\n\nSi la victime est dans la civière, choisissez « 🆘 La victime est dans la civière » sous le champ Équipe.\n\nEnregistrer quand même avec la civière vide ?')) return;
         // Vérifier le secrétaire (soit dans le champ, soit mémorisé)
         const secretaireValue = formData.secretaire || currentSecretaire;
         if (!secretaireValue) {
@@ -1231,6 +1275,29 @@ let MainCouranteTab = ({
                 }
             }
         }
+        // Civière : mentionnée dans la ligne (la civière est mise à jour après l'enregistrement)
+        const nouvelleCiviere = !mcRecopie && civiereMC.choix && formData.equipe && afficherCiviereMC && civiereMC.id === ID_NOUVELLE_CIVIERE;
+        const civiereChoisie = !mcRecopie && civiereMC.choix && formData.equipe && afficherCiviereMC && !nouvelleCiviere ? civiereChoisieMC : null;
+        // Posée : au point phone de la ligne, sinon au dernier point phone de l'équipe
+        let lettreCiviere = '';
+        if (civiereChoisie || nouvelleCiviere) {
+            const dernierePP = events.filter(e => e.equipe === formData.equipe && e.pointPhone).sort((a, b) => new Date(b.isoTimestamp || 0) - new Date(a.isoTimestamp || 0))[0];
+            lettreCiviere = (formData.pointPhone || '').split(' - ')[0].trim() || (dernierePP ? String(dernierePP.pointPhone).split(' - ')[0].trim() : '');
+            const nomCiv = civiereChoisie && civiereChoisie.r.nom ? ` « ${civiereChoisie.r.nom} »` : '';
+            const lieuCiv = lieuPointPhone(pointsPhone, lettreCiviere);
+            const texteCiv = civiereMC.choix === 'pose' ? `🛏️ Civière${nomCiv} posée par ${formData.equipe}${lieuCiv ? ' au ' + lieuCiv : ''}`
+                : civiereMC.choix === 'victime' ? `🆘 Victime installée dans la civière${nomCiv} (${formData.equipe})`
+                : `🛏️ Civière${nomCiv} prise en charge par ${formData.equipe}`;
+            messageComplet = messageComplet ? messageComplet + '\n' + texteCiv : texteCiv;
+        }
+        // Point phone démonté ou remis en service avec cette ligne
+        const lettreLigne = lettrePP(formData.pointPhone);
+        const demontage = !mcRecopie && demontageMC && demontageMC.lettre === lettreLigne && lettreLigne && lettreLigne !== 'PC' ? demontageMC : null;
+        if (demontage) {
+            const ppD = pointsPhone.find(p => lettrePP(p) === lettreLigne);
+            const texteD = texteDemontage(typeof ppD === 'object' && ppD ? ppD : { lettre: lettreLigne, nom: '' }, demontage.demonte, formData.equipe);
+            messageComplet = messageComplet ? messageComplet + '\n' + texteD : texteD;
+        }
         if (formData.expediteur || formData.destinataire) {
             const prefix = (formData.expediteur ? 'Message de : ' + formData.expediteur : '') + 
                            (formData.destinataire ? ' pour ' + formData.destinataire : '');
@@ -1275,12 +1342,24 @@ let MainCouranteTab = ({
 
         // Ligne non envoyée (poste hors ligne ou sans droit de saisie) : le formulaire est gardé
         if (actions.ajouterLigneMC(newEvent) === false) return;
+        if (civiereChoisie || nouvelleCiviere) appliquerChoixCiviere(actions, civiereChoisie, civiereMC.choix, formData.equipe, lettreCiviere, { sansLigneMC: true, topos });
+        setAlerteBrancIgnoree('');
+        if (demontage) actions.demonterPointPhone(lettreLigne, demontage.demonte, formData.equipe, { sansLigneMC: true });
+        setDemontageMC(null);
+        // L'équipe porte-t-elle la victime après cette ligne ? (Brancardage au lieu de Sous terre)
+        const civiereAvant = civiereDeLEquipe(civieresMC, formData.equipe, Date.now());
+        const porteVictime = civiereChoisie || nouvelleCiviere
+            ? (civiereMC.choix === 'victime' || (civiereMC.choix === 'prend' && !!(civiereChoisie && civiereChoisie.r.avecVictime)))
+            : !!(civiereAvant && civiereAvant.avecVictime);
+        const equipeLigne = teams.find(t => t.name === formData.equipe && t.status !== 'dissolved');
+        setCiviereMC({ choix: '', id: '' });
 
         // ============================================================
         // MISE À JOUR PLANNING DEPUIS MC
         // ============================================================
         (function() {
             var ppEff = (formData.pointPhone || '').trim() || (formData.departDuPC || formData.retourPC ? 'PC' : '');
+            if (!ppEff && porteVictime && equipeLigne) { passerEnBrancardage(actions, equipeLigne, planning, startHour, totalDays); return; }
             if (!ppEff || !formData.equipe) return;
             var ppId2 = ppEff.indexOf(' - ') >= 0 ? ppEff.split(' - ')[0].trim() : ppEff;
             var ppObj2 = null;
@@ -1351,6 +1430,9 @@ let MainCouranteTab = ({
             } else if (ppObj2 && ppObj2.typePP === 'horssite') {
                 activite2 = 'mission_hors_site';
             }
+            // Retour avec la victime dans la civière : « Brancardage » au lieu de « Sous terre »
+            if (porteVictime && activite2 === 'souterre') activite2 = 'brancardage';
+            if (!activite2 && porteVictime && equipeLigne) passerEnBrancardage(actions, equipeLigne, planning, startHour, totalDays);
             if (!activite2) {
                 // Pas de mise à jour planning, mais si équipe définie → proposer quand même la sélection membres pour le libellé MC
                 if (teamTrouve && formData.pointPhone) {
@@ -2058,12 +2140,27 @@ let MainCouranteTab = ({
                             className="w-full px-2 py-2 border rounded text-sm bg-green-50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-green-400"
                             placeholder="T1..."
                         />
+                        {afficherCiviereMC && (
+                            <ChoixCiviere civieres={civieresMC} equipe={formData.equipe} valeur={civiereMC} setValeur={setCiviereMC} className="mt-1" peutCreer />
+                        )}
+                        {alerteBrancardageMC && (
+                            <div data-alerte-brancardage className="mt-1 p-2 rounded border-2 border-red-500 bg-red-50 text-xs text-red-800 font-semibold">
+                                {alerteBrancardageMC}
+                                <div className="flex gap-1 mt-1">
+                                    <button type="button" data-victime-dans-civiere onClick={() => setCiviereMC({ choix: 'victime', id: civiereEquipeMC ? civiereEquipeMC.r.id : (civiereChoisieMC ? civiereChoisieMC.r.id : ID_NOUVELLE_CIVIERE) })}
+                                        className="flex-1 px-2 py-1 rounded bg-red-600 text-white font-bold">🆘 La victime est dans la civière</button>
+                                    <button type="button" data-civiere-vraiment-vide onClick={() => setAlerteBrancIgnoree(formData.equipe)}
+                                        className="px-2 py-1 rounded border border-red-500 bg-white text-red-700">Non, vide</button>
+                                </div>
+                            </div>
+                        )}
                         <datalist id="equipe-list">
                              {teams.filter(function(t){ return t.status !== 'dissolved'; }).map(function(team, idx2) {
                                  var mission2 = team.mission ? (team.mission.length > 30 ? team.mission.substring(0,30)+'...' : team.mission) : '';
                                  // Dernier point phone connu
                                  var lastPP = events.filter(function(e){ return e.equipe === team.name && e.pointPhone; }).sort(function(a,b){ return new Date(b.isoTimestamp||0)-new Date(a.isoTimestamp||0); })[0];
-                                 var ppLabel = lastPP ? (' | 📍' + (typeof lastPP.pointPhone === 'object' ? lastPP.pointPhone.lettre : (lastPP.pointPhone||'').split(' - ')[0].trim())) : '';
+                                 var lettreLastPP = lastPP ? (typeof lastPP.pointPhone === 'object' ? lastPP.pointPhone.lettre : (lastPP.pointPhone||'').split(' - ')[0].trim()) : '';
+                                 var ppLabel = lastPP ? (' | 📍' + lettreLastPP + (demontagePP(lettreLastPP) ? ' (démonté)' : '')) : '';
                                  var label2 = team.name + (mission2 ? ' : ' + mission2 : '') + ppLabel;
                                  return <option key={idx2} value={team.name} label={label2} />;
                              })}
@@ -2181,8 +2278,47 @@ let MainCouranteTab = ({
                             placeholder="A, B..."
                         />
                         <datalist id="pointsphone-list">
-                            {[...pointsPhone].sort((a, b) => { const oa = typeof a === 'object' && a.ordre !== undefined ? parseFloat(a.ordre) : 999; const ob = typeof b === 'object' && b.ordre !== undefined ? parseFloat(b.ordre) : 999; return oa - ob; }).map((pp, i) => { const value = typeof pp === 'object' ? `${pp.lettre} - ${pp.nom}` : pp; return <option key={i} value={value} /> })}
+                            {[...pointsPhone].sort((a, b) => { const oa = typeof a === 'object' && a.ordre !== undefined ? parseFloat(a.ordre) : 999; const ob = typeof b === 'object' && b.ordre !== undefined ? parseFloat(b.ordre) : 999; return oa - ob; })
+                                // Points phone démontés : plus proposés (transmissions coupées)
+                                .filter(pp => !(typeof pp === 'object' && pp && pp.demonte))
+                                // Le point phone où se trouve l'équipe de la ligne vient en tête, avec la mention « est ici »
+                                .sort((a, b) => (lettrePP(b) === ppEquipeMC.lettre) - (lettrePP(a) === ppEquipeMC.lettre))
+                                .map((pp, i) => { const value = typeof pp === 'object' ? `${pp.lettre} - ${pp.nom}` : pp;
+                                    return <option key={i} value={value} label={ppEquipeMC.lettre && lettrePP(pp) === ppEquipeMC.lettre ? `📍 ${formData.equipe} est ici` : undefined} />; })}
                         </datalist>
+                        {/* Point phone où se trouve l'équipe : en couleur, un clic le reprend (communication sans déplacement) */}
+                        {ppEquipeMC.lettre && !mcRecopie && demontagePP(ppEquipeMC.lettre) && (
+                            <div data-pp-equipe-demonte={ppEquipeMC.lettre} className="mt-1 px-2 py-1 rounded text-xs font-semibold border bg-red-50 text-red-800 border-red-500">
+                                📵 {formData.equipe} : dernier contact au point phone {ppEquipeMC.valeur}{ppEquipeMC.heure ? ` (${ppEquipeMC.heure})` : ''}, démonté{heureCourte(demontagePP(ppEquipeMC.lettre).heure) ? ' à ' + heureCourte(demontagePP(ppEquipeMC.lettre).heure) : ''} — plus de transmission
+                            </div>
+                        )}
+                        {ppEquipeMC.lettre && !mcRecopie && !demontagePP(ppEquipeMC.lettre) && (
+                            <button type="button" data-pp-equipe={ppEquipeMC.lettre}
+                                onClick={() => setFormData({ ...formData, pointPhone: ppEquipeMC.valeur })}
+                                title="Reprendre ce point phone (communication sans déplacement)"
+                                className={`mt-1 w-full text-left px-2 py-1 rounded text-xs font-semibold border ${lettrePP(formData.pointPhone) === ppEquipeMC.lettre ? 'bg-green-600 text-white border-green-600' : 'bg-yellow-100 text-yellow-800 border-yellow-500 hover:bg-yellow-200'}`}>
+                                📍 {formData.equipe} est au point phone {ppEquipeMC.valeur}{ppEquipeMC.heure ? ` (depuis ${ppEquipeMC.heure})` : ''}
+                                {lettrePP(formData.pointPhone) === ppEquipeMC.lettre ? ' ✓' : ' — cliquer pour le reprendre'}
+                            </button>
+                        )}
+                        {/* Démontage du point phone de la ligne (l'équipe coupe les transmissions), ou remise en service */}
+                        {(() => {
+                            const l = lettrePP(formData.pointPhone);
+                            if (mcRecopie || !l || l === 'PC' || !pointsPhone.some(p => lettrePP(p) === l)) return null;
+                            const dm = demontagePP(l);
+                            const coche = !!demontageMC && demontageMC.lettre === l;
+                            return (
+                                <div className="mt-1">
+                                    {dm && <p data-pp-demonte={l} className="text-xs font-semibold text-red-700">📵 Point phone {l} démonté{heureCourte(dm.heure) ? ' à ' + heureCourte(dm.heure) : ''}{dm.equipe ? ' par ' + dm.equipe : ''}</p>}
+                                    <button type="button" data-demonter-pp={dm ? 'remettre' : 'demonter'}
+                                        onClick={() => setDemontageMC(coche ? null : { lettre: l, demonte: !dm })}
+                                        title={dm ? "Le point phone est réinstallé : il revient dans la liste" : "L'équipe démonte ce point phone et coupe les transmissions : il ne sera plus proposé"}
+                                        className={`mt-1 w-full text-left px-2 py-1 rounded text-xs font-semibold border ${coche ? (dm ? 'bg-green-600 text-white border-green-600' : 'bg-red-600 text-white border-red-600') : 'bg-white text-gray-700 border-gray-300 hover:bg-gray-100'}`}>
+                                        {dm ? '🔁 Remis en service avec cette ligne' : '📵 Démonté avec cette ligne (transmissions coupées)'}{coche ? ' ✓' : ''}
+                                    </button>
+                                </div>
+                            );
+                        })()}
                         {/* Boutons radio Entre/Sort si PP est entrée/sortie cavité */}
                         {(() => {
                             if (!formData.pointPhone) return null;
@@ -2323,8 +2459,10 @@ let MainCouranteTab = ({
                             equipe: modal.team ? modal.team.name : '',
                             fait: false
                         };
-                        // Ligne de main courante + planning des membres (créneaux vides précédents complétés)
-                        actions.affecterPlanningDepuisMC(newMcEvent, ids, act, slot);
+                        // Ligne de main courante + planning des membres (créneaux vides précédents complétés) ;
+                        // pas de ligne quand l'activité ne change pour aucun d'eux (demande du 04/12/2026)
+                        var inchangee = ids.every(function(id){ return activiteAuCreneau(planning[id], slot) === act; });
+                        actions.affecterPlanningDepuisMC(inchangee ? null : newMcEvent, ids, act, slot);
                         // Retour PC : les membres revenus quittent l'équipe ; tous revenus → fin de mission
                         // (mêmes lignes de main courante que dans la gestion des équipes)
                         var equipeRetour = modal.retourPC && teams.find(function(t){ return t.id === modal.team.id && t.status !== 'dissolved'; });
@@ -3100,6 +3238,15 @@ let MainCouranteTab = ({
                                                         👔 {event.equipe}
                                                     </span>
                                                 )}
+                                                {(() => {
+                                                    // L'équipe portait la civière à l'heure de la ligne
+                                                    const civ = civieresMC.length && event.equipe ? civiereDeLEquipe(civieresMC, event.equipe, Date.parse(event.isoTimestamp) || 0) : null;
+                                                    return civ ? (
+                                                        <span data-civiere-ligne className={`inline-flex items-center px-2 py-1 rounded text-xs font-semibold ${civ.avecVictime ? 'bg-red-100 text-red-800' : 'bg-green-100 text-green-800'}`}>
+                                                            + 🛏️ civière{civ.avecVictime ? ' 🆘' : ' vide'}
+                                                        </span>
+                                                    ) : null;
+                                                })()}
                                             </div>
                                         </td>
                                         <td className="px-4 py-3 text-center">

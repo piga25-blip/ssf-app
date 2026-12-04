@@ -15,6 +15,7 @@
     <script src="./libs/jspdf.plugin.autotable.min.js"></script>
     <script src="./libs/xlsx.full.min.js"></script>
     <script src="./extrait-partenaire.js"></script>
+    <script src="./emojis-windows.js"></script>
     <script>
         // Contournement d'un bug connu Electron/Chromium sur Windows : après la
         // fermeture d'une boîte de dialogue native bloquante (alert/confirm), la
@@ -1830,6 +1831,7 @@
                                 {activeTab === 'maincourante' ? (
                                     <MainCouranteTab 
                                         events={events}
+                                        topos={topos || []}
                                         missionInfo={missionInfo}
                                         clotureInfo={clotureInfo}
                                         roleConnexion={connexion.role}
@@ -1870,6 +1872,7 @@
                                     />
                                 ) : activeTab === 'planning' ? (
                                     <PlanningTab 
+                                        topos={topos || []}
                                         clotureInfo={clotureInfo}
                                         actions={actions}
                                         masterSauveteursList={masterSauveteursList}
@@ -1940,6 +1943,9 @@
                                         connexion={connexion}
                                         estPrincipal={connexion.role === 'principal'}
                                         clotureInfo={clotureInfo}
+                                        planning={planning}
+                                        startHour={startHour}
+                                        totalDays={totalDays}
                                     />
                                 ) : activeTab === 'progression' ? (
                                     <ProgressionTab
@@ -2017,6 +2023,7 @@
                             <ModalErrorBoundary onClose={() => setShowGestionEquipes(false)}>
                                 <GestionEquipesModal
                                     actions={actions}
+                                    topos={topos || []}
                                     teams={teams}
                                     usedTeamNumbers={usedTeamNumbers}
                                     masterSauveteursList={masterSauveteursList}

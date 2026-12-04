@@ -4,8 +4,11 @@
 let GestionEquipesModal = ({
     teams, usedTeamNumbers, masterSauveteursList, activeSauveteurIds,
     events, nextEventNumber, actions, onClose, mcMode, mcIdentifiant,
-    startHour, totalDays, planning, verifierEtPropagerAvantAction, pointsPhone, sauveursAyantQuitte
+    startHour, totalDays, planning, verifierEtPropagerAvantAction, pointsPhone, sauveursAyantQuitte, topos = []
 }) => {
+    // Civière (onglet Topo) : l'équipe créée peut l'emporter
+    const civieresEquipe = civieresDuSecours(topos);
+    const [civiereEquipe, setCiviereEquipe] = useState({ choix: '', id: '' });
     const [nouvelleEquipe, setNouvelleEquipe] = useState({ numero: '', mission: '', ordreMission: '' });
     // Une équipe vient d'être créée (ici ou sur un autre poste) : si le numéro proposé est
     // désormais pris, proposer le premier numéro libre. (Après une création, le numéro est
@@ -32,6 +35,10 @@ let GestionEquipesModal = ({
     const [numeroError, setNumeroError] = useState('');
     const [typeMission, setTypeMission] = useState('');
     const [typeMissionSuggested, setTypeMissionSuggested] = useState(false);
+    // Les champs de la civière ne s'affichent que si l'équipe en a besoin : type ASV ou Brancardage,
+    // ou titre / ordre de mission qui parle de civière, de victime… (demande du 04/12/2026)
+    const besoinCiviere = topos.length > 0 && (TYPES_MISSION_CIVIERE.includes(typeMission)
+        || parleDeCiviere(nouvelleEquipe.mission + ' ' + nouvelleEquipe.ordreMission));
     const [equipeLieu, setEquipeLieu] = useState(''); // 'souterre', 'surface', 'horssite' — vide = non sélectionné
     const [draggedMember, setDraggedMember] = useState(null); // Membre en cours de glissement
     const [draggedTeamId, setDraggedTeamId] = useState(null); // ID de l'équipe concernée
@@ -302,7 +309,14 @@ let GestionEquipesModal = ({
         }
 
         // Équipe créée (ses membres quittent leur ancienne équipe), numéro mémorisé, planning, main courante
-        actions.creerEquipe(newTeam, horodatage, evenements);
+        if (actions.creerEquipe(newTeam, horodatage, evenements) === false) return;
+        if (civiereEquipe.choix && besoinCiviere) {
+            const c = civiereEquipe.id === ID_NOUVELLE_CIVIERE ? null : (civieresEquipe.find(x => x.r.id === civiereEquipe.id) || civieresEquipe[0]);
+            // ligne de main courante « prise en charge par » (ou « mise en place » pour une nouvelle civière)
+            appliquerChoixCiviere(actions, c, civiereEquipe.choix, newTeam.name, '', { topos });
+            if (civiereEquipe.choix === 'victime' || (c && c.r.avecVictime)) passerEnBrancardage(actions, newTeam, planning, startHour, totalDays);
+        }
+        setCiviereEquipe({ choix: '', id: '' });
         
         setNouvelleEquipe({ numero: '', mission: '', ordreMission: '' });
         setSelectedMembres([]);
@@ -950,6 +964,22 @@ ${equipeOrigine.name} n'a plus de membre : elle est dissoute (voir « Équipes d
                                         className="w-full px-3 py-2 border rounded-lg"
                                     />
                                 </div>
+                                {!editingTeam && besoinCiviere && (() => {
+                                    const civChoisie = civiereEquipe.id === ID_NOUVELLE_CIVIERE ? null
+                                        : (civieresEquipe.find(x => x.r.id === civiereEquipe.id) || civieresEquipe[0]);
+                                    const vide = civiereEquipe.choix === 'prend' && (!civChoisie || !civChoisie.r.avecVictime);
+                                    return (
+                                        <div data-civiere-equipe>
+                                            <p className="text-xs font-bold text-gray-700 mb-1 uppercase tracking-wide">🛏️ Civière et victime</p>
+                                            <ChoixCiviere civieres={civieresEquipe} equipe="" valeur={civiereEquipe} setValeur={setCiviereEquipe} choixPossibles={['prend', 'victime']} peutCreer />
+                                            {vide && typeMission === 'Brancardage' && (
+                                                <p data-info-civiere-vide className="text-xs text-green-800 mt-1">
+                                                    Civière vide : l'équipe passera en Brancardage quand la victime y sera installée.
+                                                </p>
+                                            )}
+                                        </div>
+                                    );
+                                })()}
                                 <div>
                                     <p className="text-xs font-bold text-gray-700 mb-1 uppercase tracking-wide">📜 Ordre de mission</p>
                                     <textarea
