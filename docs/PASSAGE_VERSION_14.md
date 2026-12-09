@@ -359,6 +359,20 @@ En cas d'installation douteuse sur un PC : `dist/Diagnostic/diagnostic-ssf.cmd` 
     jamais proposée avec le code partenaire. Document commun : `copie-secours.js` ;
   - test `verif-copie-secours` ajouté à `npm test` ; kits, fiches et notice en 14.2.3.
 
+- **Films de la série « Le mode réseau » et topo** (topo du gouffre du Soit, Montmahoux, du Club Spéléo
+  La Roche Saint-Hippolyte ; images `topo-soit-*.png` non suivies par git) :
+  - 03/12/2026 (commit `fd2430d`) : **09 « Suivre les équipes sur la topo »** (`11-topo.js`) et
+    **R04 « Partager avec les partenaires »** (`12-partenaires.js`) ;
+  - 09/12/2026 (commit `8158ebf`) : **R04 refait pour la 14.2.3** (bouton « 🖨️ Imprimer », choix de la
+    main courante et des topos, aperçu de la topo, « 💾 Fichier à envoyer » ; 10,3 min) et nouveau
+    **R05 « Envoyer une copie à la CRON »** (`13-copie-cron.js` ; 8,2 min) : renforts à cocher, contenu,
+    fichier à envoyer, document ouvert chez le destinataire, envoi depuis un smartphone relié au réseau
+    du PC, différence avec l'extrait partenaire ;
+  - `voix.js` : nouvelles tentatives quand le service de voix ne renvoie rien, « CRON » lu « Cron » ;
+  - pour les refaire : `node tests/film/tutoriels/tourner.js <id>`, `monter.js <id>`, puis
+    `voix.js neurale <id>` ; copies avec et sans voix dans `E:\Vidéos\Films de formation SSF\`
+    (`Avec voix` et `Sans voix`).
+
 ## 7. Reste à faire
 
 - **Scénario de formation** : ajouter la récupération depuis la base nationale (à faire plus tard,
