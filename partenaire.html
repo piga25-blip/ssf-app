@@ -21,6 +21,7 @@
         #zone-topo-partenaire button { border: 0; background: none; font-family: inherit; color: inherit; }
     </style>
     <script src="extrait-partenaire.js"></script>
+    <script src="copie-secours.js"></script>
     <!-- Onglet Topo (s'il est partagé par le PC SSF) : même affichage que l'application, en consultation -->
     <script src="libs/react.production.min.js"></script>
     <script src="libs/react-dom.production.min.js"></script>
@@ -50,7 +51,14 @@
         <div class="barre ne-pas-imprimer">
             <span>🤝 Poste partenaire — <span id="etat" class="etat-ko">connexion…</span></span>
             <span id="outils-mc">Transmis à : <input id="destinataire" placeholder="ex. PC pompiers" size="18">
-                <button id="imprimer">🖨️ Imprimer</button></span>
+                <button id="imprimer">🖨️ Imprimer</button> <button id="fichier" style="background:#374151">💾 Fichier à envoyer</button></span>
+        </div>
+        <!-- Contenu du document imprimé ou envoyé : main courante abrégée et/ou topos partagées (09/12/2026) -->
+        <div id="choix-copie" class="ne-pas-imprimer" style="font-family:Arial,sans-serif;font-size:14px;margin-bottom:12px;display:flex;flex-wrap:wrap;gap:6px 14px;align-items:center">
+            <strong>Document :</strong>
+            <label><input type="checkbox" id="copie-mc" checked> 📋 Main courante abrégée</label>
+            <span id="copie-topos"></span>
+            <span id="message-copie" style="font-weight:bold"></span>
         </div>
         <div class="onglets ne-pas-imprimer" id="onglets" style="display:none">
             <button id="onglet-mc" class="actif">📋 Main courante abrégée</button>
@@ -90,7 +98,36 @@
                 try { localStorage.setItem('ssf_destinataire_partenaire', el('destinataire').value); } catch (e) { }
                 afficher();
             });
-            el('imprimer').addEventListener('click', function () { window.print(); });
+            // Document imprimé ou enregistré dans un fichier (copie-secours.js) : main courante et topos cochées
+            var toposCochees = {};
+            var produire = function (action) {
+                if (!extrait) return;
+                var topos = ((extrait.topo || {}).topos || []).filter(function (t) { return toposCochees[t.id]; }).map(function (t) { return t.id; });
+                var mc = el('copie-mc').checked;
+                if (!mc && !topos.length) { el('message-copie').textContent = '⚠️ Cochez la main courante ou au moins une topo.'; return; }
+                el('message-copie').textContent = action === 'fichier' ? '⏳ Préparation du fichier…' : '';
+                produireCopieSecours(extrait, { type: 'partenaire', destinataire: el('destinataire').value.trim(), mc: mc, topos: topos }, action)
+                    .then(function (r) { el('message-copie').textContent = r ? '✅ Fichier « ' + r.nom + ' » enregistré : à envoyer par mail, WhatsApp…' : ''; })
+                    .catch(function (e) { el('message-copie').textContent = '⚠️ ' + e.message; });
+            };
+            el('imprimer').addEventListener('click', function () { produire('imprimer'); });
+            el('fichier').addEventListener('click', function () { produire('fichier'); });
+            var afficherChoixTopos = function () {
+                var topos = (extrait && extrait.topo && extrait.topo.topos) || [];
+                var cle = topos.map(function (t) { return t.id + ':' + t.nom; }).join('|');
+                if (el('copie-topos').getAttribute('data-cle') === cle) return;
+                el('copie-topos').setAttribute('data-cle', cle);
+                el('copie-topos').innerHTML = '';
+                topos.forEach(function (t) {
+                    var l = document.createElement('label');
+                    l.style.marginRight = '12px';
+                    var c = document.createElement('input');
+                    c.type = 'checkbox'; c.checked = !!toposCochees[t.id]; c.setAttribute('data-topo-document', t.id);
+                    c.addEventListener('change', function () { toposCochees[t.id] = c.checked; });
+                    l.appendChild(c); l.appendChild(document.createTextNode(' 🗺️ ' + t.nom));
+                    el('copie-topos').appendChild(l);
+                });
+            };
 
             // Onglets : « Main courante abrégée » et « Topo » (seulement si le PC SSF partage la topo)
             el('onglet-mc').addEventListener('click', function () { onglet = 'mc'; afficher(); });
@@ -112,7 +149,7 @@
                 el('onglet-mc').className = onglet === 'mc' ? 'actif' : '';
                 el('onglet-topo').className = onglet === 'topo' ? 'actif' : '';
                 el('document').style.display = onglet === 'mc' ? '' : 'none';
-                el('outils-mc').style.visibility = onglet === 'mc' ? '' : 'hidden';
+                afficherChoixTopos();
                 el('zone-topo-partenaire').style.display = onglet === 'topo' ? '' : 'none';
                 if (topo) afficherTopo();
                 else if (typeof TopoTab !== 'undefined') ReactDOM.unmountComponentAtNode(el('zone-topo-partenaire'));

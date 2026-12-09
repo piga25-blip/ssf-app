@@ -429,8 +429,10 @@ let HistoriqueCorrections = ({ event }) => {
 // ============================================
 // Réglage des catégories transmises (poste principal) et impression de l'extrait. Les mêmes lignes
 // partent en direct vers les postes partenaires du réseau (code partenaire, fenêtre « 🌐 Mode réseau »).
-const PartagePartenairesModal = ({ events, pointsPhone, missionInfo, clotureInfo, actions, peutRegler, onClose }) => {
-    const etat = { events, pointsPhone, missionInfo, clotureInfo };
+// Document : main courante abrégée et/ou topos choisies (demande du 09/12/2026), imprimé ou enregistré
+// dans un fichier à envoyer (copie-secours.js).
+const PartagePartenairesModal = ({ events, pointsPhone, missionInfo, clotureInfo, topos = [], teams = [], actions, peutRegler, onClose }) => {
+    const etat = { events, pointsPhone, missionInfo, clotureInfo, topos, teams };
     const cochees = categoriesPartagees(etat);
     const extrait = extraitPartenaire(etat);
     const [destinataire, setDestinataire] = React.useState(() => { try { return localStorage.getItem('ssf_destinataire_partenaire') || ''; } catch (e) { return ''; } });
@@ -441,12 +443,18 @@ const PartagePartenairesModal = ({ events, pointsPhone, missionInfo, clotureInfo
         const liste = cochees.includes(id) ? cochees.filter(c => c !== id) : [...cochees, id];
         actions.reglerPartagePartenaires(CATEGORIES_MC.map(c => c.id).filter(c => liste.includes(c)));
     };
-    const imprimer = () => {
+    const [avecMC, setAvecMC] = React.useState(true);
+    const [toposChoisies, setToposChoisies] = React.useState([]);
+    const [message, setMessage] = React.useState('');
+    const produire = (action) => {
         try { localStorage.setItem('ssf_destinataire_partenaire', destinataire); } catch (e) { /* rien */ }
-        const fenetre = window.open('', '_blank');
-        if (!fenetre) { alert('⚠️ La fenêtre d\'impression n\'a pas pu s\'ouvrir.'); return; }
-        fenetre.document.write(htmlExtraitPartenaire(extrait, { destinataire: destinataire.trim(), boutonImprimer: true }));
-        fenetre.document.close();
+        if (!avecMC && !toposChoisies.length) { setMessage('⚠️ Cochez la main courante ou au moins une topo.'); return; }
+        // Topos : vues comme sur un poste partenaire (sans noms de sauveteurs, ni précision sur la victime)
+        const copie = { ...extrait, topo: topoPartenaire(etat) };
+        setMessage(action === 'fichier' ? '⏳ Préparation du fichier…' : '');
+        produireCopieSecours(copie, { type: 'partenaire', destinataire: destinataire.trim(), mc: avecMC, topos: toposChoisies }, action)
+            .then(r => setMessage(r ? `✅ Fichier « ${r.nom} » enregistré (${Math.max(1, Math.round(r.taille / 1024))} Ko) : à joindre à un mail, WhatsApp…` : ''))
+            .catch(e => setMessage('⚠️ ' + e.message));
     };
     return (
         <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50" onClick={onClose}>
@@ -493,17 +501,133 @@ const PartagePartenairesModal = ({ events, pointsPhone, missionInfo, clotureInfo
                     </div>
                     <div className="border-t pt-4">
                         <label className="block font-semibold mb-1">Document à remettre ou envoyer</label>
-                        <div className="flex gap-2">
-                            <input value={destinataire} onChange={(e) => setDestinataire(e.target.value)} placeholder="Transmis à : ex. PC pompiers"
-                                className="flex-1 px-3 py-2 border rounded" />
-                            <button onClick={imprimer} className="bg-red-700 text-white px-4 py-2 rounded font-semibold hover:bg-red-800">🖨️ Imprimer l'extrait</button>
+                        <div data-choix-document className="flex flex-wrap gap-2 mb-2 text-sm">
+                            <label className="flex items-center gap-1 px-2 py-1 border rounded cursor-pointer">
+                                <input type="checkbox" checked={avecMC} onChange={() => setAvecMC(!avecMC)} /> 📋 Main courante abrégée
+                            </label>
+                            {topos.map(t => (
+                                <label key={t.id} className="flex items-center gap-1 px-2 py-1 border rounded cursor-pointer">
+                                    <input type="checkbox" data-topo-document={t.id} checked={toposChoisies.includes(t.id)}
+                                        onChange={() => setToposChoisies(toposChoisies.includes(t.id) ? toposChoisies.filter(x => x !== t.id) : [...toposChoisies, t.id])} /> 🗺️ {t.nom}
+                                </label>
+                            ))}
                         </div>
-                        <p className="text-xs text-gray-500 mt-1">Pour un PDF : choisir « Enregistrer au format PDF » (ou « Microsoft Print to PDF ») comme imprimante.</p>
+                        <div className="flex flex-wrap gap-2">
+                            <input value={destinataire} onChange={(e) => setDestinataire(e.target.value)} placeholder="Transmis à : ex. PC pompiers"
+                                className="flex-1 px-3 py-2 border rounded" style={{ minWidth: 160 }} />
+                            <button onClick={() => produire('imprimer')} className="bg-red-700 text-white px-4 py-2 rounded font-semibold hover:bg-red-800">🖨️ Imprimer</button>
+                            <button data-fichier-partenaire onClick={() => produire('fichier')} className="bg-gray-700 text-white px-4 py-2 rounded font-semibold hover:bg-gray-600">💾 Fichier à envoyer</button>
+                        </div>
+                        {message && <p className="text-sm mt-2 font-semibold">{message}</p>}
+                        <p className="text-xs text-gray-500 mt-1">Chaque topo cochée est imprimée sur sa page, avec les points phone, les repères et les équipes à leur dernier appel (sans les noms des sauveteurs).
+                            Le fichier (.html) s'ouvre sur tout ordinateur ou téléphone, sans Internet. Pour un PDF : imprimer avec « Enregistrer au format PDF ».</p>
                     </div>
                     <p className="text-xs text-gray-600 border-t pt-3">
                         🌐 En mode réseau, les postes partenaires reçoivent ces mêmes lignes en direct (et l'onglet Topo s'il est partagé), sans rien d'autre du secours :
                         code partenaire et code QR « Partenaire » dans la fenêtre « 🌐 Mode réseau ».
                     </p>
+                </div>
+            </div>
+        </div>
+    );
+};
+
+// ============================================
+// COPIE POUR LA CRON (conseillers techniques nationaux du SSF, demande du 09/12/2026)
+// ============================================
+// Document INTERNE SSF, plus complet que l'extrait partenaire (extraitCRON, donnees.js) : demande de
+// renforts, effectifs, équipes avec leurs membres, main courante, topos. Imprimé ou enregistré dans un
+// fichier à envoyer (copie-secours.js), depuis tout poste SSF (pas depuis un poste partenaire).
+const CopieCRONModal = ({ etat, onClose }) => {
+    const topos = etat.topos || [];
+    const [destinataire, setDestinataire] = React.useState(() => { try { return localStorage.getItem('ssf_destinataire_cron') || 'CRON'; } catch (e) { return 'CRON'; } });
+    const [avecMC, setAvecMC] = React.useState(true);
+    const [categories, setCategories] = React.useState(() => CATEGORIES_MC.map(c => c.id));
+    const [toposChoisies, setToposChoisies] = React.useState(() => topos.map(t => t.id));
+    const [avecEquipes, setAvecEquipes] = React.useState(true);
+    const [avecEffectifs, setAvecEffectifs] = React.useState(true);
+    const [quantites, setQuantites] = React.useState({});
+    const [delai, setDelai] = React.useState('');
+    const [commentaire, setCommentaire] = React.useState('');
+    const [message, setMessage] = React.useState('');
+    const basculer = (liste, setListe, id) => setListe(liste.includes(id) ? liste.filter(x => x !== id) : [...liste, id]);
+    const nbRenforts = Object.values(quantites).filter(n => n > 0).length;
+    const produire = (action) => {
+        try { localStorage.setItem('ssf_destinataire_cron', destinataire); } catch (e) { /* rien */ }
+        const copie = extraitCRON(etat, { categories: categories.length === CATEGORIES_MC.length ? null : categories });
+        setMessage(action === 'fichier' ? '⏳ Préparation du fichier…' : '');
+        produireCopieSecours(copie, { type: 'cron', destinataire: destinataire.trim(), mc: avecMC, topos: toposChoisies, equipes: avecEquipes,
+            effectifs: avecEffectifs, renforts: { quantites, delai: delai.trim(), commentaire: commentaire.trim() } }, action)
+            .then(r => setMessage(r ? `✅ Fichier « ${r.nom} » enregistré (${Math.max(1, Math.round(r.taille / 1024))} Ko) : à joindre à un mail, WhatsApp…` : ''))
+            .catch(e => setMessage('⚠️ ' + e.message));
+    };
+    const caseACocher = (coche, changer, texte, attr = {}) => (
+        <label className={`flex items-center gap-2 px-2 py-1 rounded border cursor-pointer ${coche ? 'bg-blue-50 border-blue-300' : 'bg-gray-50 border-gray-200'}`}>
+            <input type="checkbox" className="w-4 h-4" checked={coche} onChange={changer} {...attr} /> <span className="text-sm">{texte}</span>
+        </label>
+    );
+    return (
+        <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50" onClick={onClose}>
+            <div data-copie-cron className="bg-white rounded-lg shadow-xl max-w-3xl w-full mx-4 max-h-[90vh] overflow-y-auto" onClick={(e) => e.stopPropagation()}>
+                <div className="bg-blue-900 text-white px-6 py-4 rounded-t-lg flex justify-between items-center">
+                    <h2 className="text-xl font-bold">🧭 Copie pour la CRON</h2>
+                    <button onClick={onClose} className="text-2xl leading-none hover:text-gray-200" title="Fermer">×</button>
+                </div>
+                <div className="p-6 space-y-4">
+                    <p className="text-sm text-gray-700">
+                        Document <strong>interne SSF</strong> pour les conseillers techniques nationaux : il contient les noms des sauveteurs.
+                        Il porte la mention « Document interne SSF – ne pas diffuser » ; pour les pompiers ou la préfecture, utiliser « 🤝 Extrait pour un partenaire ».
+                    </p>
+                    <div>
+                        <div className="font-semibold mb-2">🆘 Demande de renforts {nbRenforts > 0 && <span className="text-red-700">({nbRenforts} besoin{nbRenforts > 1 ? 's' : ''})</span>}</div>
+                        <div className="grid grid-cols-2 gap-1">
+                            {RENFORTS_CRON.map(r => (
+                                <label key={r.id} className={`flex items-center gap-2 px-2 py-1 rounded border ${quantites[r.id] > 0 ? 'bg-red-50 border-red-300' : 'bg-gray-50 border-gray-200'}`}>
+                                    <input type="checkbox" className="w-4 h-4" data-renfort={r.id} checked={quantites[r.id] > 0}
+                                        onChange={() => setQuantites({ ...quantites, [r.id]: quantites[r.id] > 0 ? 0 : 1 })} />
+                                    <span className="text-sm flex-1">{r.nom}</span>
+                                    {quantites[r.id] > 0 && <input type="number" min="1" max="99" value={quantites[r.id]} data-quantite-renfort={r.id}
+                                        onChange={(e) => setQuantites({ ...quantites, [r.id]: Math.max(0, Math.min(99, parseInt(e.target.value, 10) || 0)) })}
+                                        className="w-20 px-1 border rounded text-center" title="Nombre" />}
+                                </label>
+                            ))}
+                        </div>
+                        <div className="flex flex-wrap gap-2 mt-2">
+                            <input value={delai} onChange={(e) => setDelai(e.target.value)} placeholder="Délai souhaité (ex. : sur site avant 22 h)" className="flex-1 px-3 py-2 border rounded text-sm" style={{ minWidth: 200 }} />
+                        </div>
+                        <textarea value={commentaire} onChange={(e) => setCommentaire(e.target.value)} rows={2} placeholder="Précisions (matériel, relève, hébergement…)" className="w-full mt-2 px-3 py-2 border rounded text-sm" />
+                    </div>
+                    <div>
+                        <div className="font-semibold mb-2">Contenu de la copie</div>
+                        <div className="flex flex-wrap gap-2">
+                            {caseACocher(avecEffectifs, () => setAvecEffectifs(!avecEffectifs), '👥 Effectifs (sauveteurs sur site, fonctions, activité)')}
+                            {caseACocher(avecEquipes, () => setAvecEquipes(!avecEquipes), '🧗 Équipes et leurs membres')}
+                            {caseACocher(avecMC, () => setAvecMC(!avecMC), '📋 Main courante')}
+                        </div>
+                        {avecMC && (
+                            <div className="flex flex-wrap gap-1 mt-2 ml-4">
+                                {CATEGORIES_MC.map(c => <span key={c.id}>{caseACocher(categories.includes(c.id), () => basculer(categories, setCategories, c.id), c.nom)}</span>)}
+                            </div>
+                        )}
+                        {topos.length > 0 && (
+                            <div className="flex flex-wrap gap-2 mt-2">
+                                {topos.map(t => <span key={t.id}>{caseACocher(toposChoisies.includes(t.id), () => basculer(toposChoisies, setToposChoisies, t.id), '🗺️ ' + t.nom, { 'data-topo-cron': t.id })}</span>)}
+                            </div>
+                        )}
+                    </div>
+                    <div className="border-t pt-4">
+                        <div className="flex flex-wrap gap-2">
+                            <input value={destinataire} onChange={(e) => setDestinataire(e.target.value)} placeholder="Transmis à : ex. CRON, CT de permanence"
+                                className="flex-1 px-3 py-2 border rounded" style={{ minWidth: 160 }} />
+                            <button onClick={() => produire('imprimer')} className="bg-blue-900 text-white px-4 py-2 rounded font-semibold hover:bg-blue-800">🖨️ Imprimer</button>
+                            <button data-fichier-cron onClick={() => produire('fichier')} className="bg-gray-700 text-white px-4 py-2 rounded font-semibold hover:bg-gray-600">💾 Fichier à envoyer</button>
+                        </div>
+                        {message && <p className="text-sm mt-2 font-semibold">{message}</p>}
+                        <p className="text-xs text-gray-500 mt-1">
+                            Le fichier (.html) s'ouvre sur tout ordinateur ou téléphone, sans Internet ; il montre la situation à l'heure de la copie.
+                            Depuis un smartphone relié au réseau du PC (code de session), il s'envoie ensuite par mail ou WhatsApp avec la liaison téléphonique.
+                        </p>
+                    </div>
                 </div>
             </div>
         </div>
@@ -555,6 +679,7 @@ let MainCouranteTab = ({
     const [recopieHeure, setRecopieHeure] = useState('');
     const [infoRecopie, setInfoRecopie] = useState('');
     const [showPartage, setShowPartage] = useState(false); // fenêtre « 🤝 Extrait pour un partenaire »
+    const [showCopieCRON, setShowCopieCRON] = useState(false); // fenêtre « 🧭 Copie pour la CRON »
     const refHeureRecopie = React.useRef(null);
     const horaireRecopie = (date, heure) => {
         if (!date || !heure) return null;
@@ -2629,6 +2754,13 @@ let MainCouranteTab = ({
                         >
                             🤝 Extrait pour un partenaire
                         </button>
+                        <button
+                            onClick={() => setShowCopieCRON(true)}
+                            className="bg-blue-900 text-white px-4 py-3 rounded-lg hover:bg-blue-800 font-semibold flex items-center gap-2"
+                            title="Document interne SSF pour les conseillers techniques nationaux : renforts, effectifs, équipes, main courante, topos"
+                        >
+                            🧭 Copie pour la CRON
+                        </button>
                         <span>Prochain numéro : <strong className="text-blue-600 text-xl">{nextEventNumber}</strong></span>
                     </div>
                     <button
@@ -2749,8 +2881,12 @@ let MainCouranteTab = ({
 
             {/* Modal d'édition d'événement */}
             {showPartage && (
-                <PartagePartenairesModal events={events} pointsPhone={pointsPhone} missionInfo={missionInfo} clotureInfo={clotureInfo}
+                <PartagePartenairesModal events={events} pointsPhone={pointsPhone} missionInfo={missionInfo} clotureInfo={clotureInfo} topos={topos} teams={teams}
                     actions={actions} peutRegler={roleConnexion === 'principal'} onClose={() => setShowPartage(false)} />
+            )}
+            {showCopieCRON && (
+                <CopieCRONModal etat={{ events, pointsPhone, missionInfo, clotureInfo, topos, teams, masterSauveteursList, activeSauveteurIds, planning, startHour }}
+                    onClose={() => setShowCopieCRON(false)} />
             )}
             {editingEvent && (
                 <ModalErrorBoundary onClose={handleCancelEdit}>

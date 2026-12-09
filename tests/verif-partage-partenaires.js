@@ -136,9 +136,8 @@ const NAVIGATEUR = path.join(__dirname, 'aides', 'navigateur');
 
         // ===== 7. Document « Extrait pour un partenaire »
         await p.locator('input[placeholder="Transmis à : ex. PC pompiers"]').fill('PC pompiers SDIS 25');
-        const [doc] = await Promise.all([app.waitForEvent('window'), b(p, "🖨️ Imprimer l'extrait").click()]);
-        await doc.waitForLoadState().catch(() => {});
-        await doc.waitForTimeout(800);
+        const [doc] = await Promise.all([app.waitForEvent('window'), b(p, /^🖨️ Imprimer$/).click()]);
+        await doc.waitForFunction(() => document.body && document.body.innerText.includes('Extrait de la main courante SSF'), null, { timeout: 15000 }).catch(() => {});
         t = await doc.evaluate(() => document.body.innerText);
         controler('7. Document : titre, destinataire, lignes transmises seulement',
             t.includes('Extrait de la main courante SSF') && t.includes('PC pompiers SDIS 25') && t.includes('Victime localisee')

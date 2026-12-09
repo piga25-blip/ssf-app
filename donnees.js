@@ -225,6 +225,66 @@ const extraitPartenaire = (etat) => {
     };
 };
 
+// ===== Copie pour la CRON (conseillers techniques nationaux du SSF, demande du 09/12/2026) =====
+// Document INTERNE SSF, plus complet que l'extrait partenaire : la main courante entière (ou les catégories
+// choisies), les équipes avec leurs membres, les sauveteurs sur site (département, fonctions, activité du
+// moment) et les topos avec les noms. options : { categories (null = toutes), maintenant (ISO) }.
+const extraitCRON = (etat, options = {}) => {
+    const lettre = (pp) => (pp && typeof pp === 'object') ? pp.lettre : (pp ? String(pp).split(' - ')[0].trim() : '');
+    const nomsPP = {};
+    (etat.pointsPhone || []).forEach(pp => { if (pp && pp.lettre) nomsPP[pp.lettre] = pp.nom || ''; });
+    const cats = Array.isArray(options.categories) ? options.categories : null;
+    const sauveteur = (id) => (etat.masterSauveteursList || []).find(s => s.id === id) || { id, name: id };
+    const equipesActives = (etat.teams || []).filter(t => t && t.status !== 'dissolved');
+    // Activité du moment (planning) : la case du créneau actuel, sinon la dernière remplie avant
+    const maintenant = options.maintenant || (etat.clotureInfo && etat.clotureInfo.isoTimestamp) || new Date().toISOString();
+    const slot = indexCreneau({ startHour: etat.startHour || 0 }, maintenant);
+    const activite = (id) => {
+        const ligne = (etat.planning || {})[id];
+        if (!Array.isArray(ligne)) return '';
+        for (let s = Math.min(slot, ligne.length - 1); s >= 0; s--) {
+            const v = ligne[s];
+            if (!creneauVide(v)) { const a = typeof ACTIVITIES !== 'undefined' && ACTIVITIES.find(x => x.id === v); return a ? a.name : v; }
+        }
+        return '';
+    };
+    const appels = (etat.events || []).filter(e => e && e.equipe && lettre(e.pointPhone));
+    const dernierAppel = (nom) => {
+        const a = appels.filter(e => e.equipe === nom).sort((x, y) => String(x.isoTimestamp || '').localeCompare(String(y.isoTimestamp || ''))).pop();
+        return a ? { lettre: lettre(a.pointPhone), nom: nomsPP[lettre(a.pointPhone)] || '', isoTimestamp: a.isoTimestamp || '' } : null;
+    };
+    const topo = topoPartenaire(etat);
+    // Topos : les noms donnés aux repères (victime comprise) et les membres des équipes
+    topo.topos = (etat.topos || []).map((t, i) => ({ ...topo.topos[i], reperes: (t.reperes || []).map((r, j) => ({ ...topo.topos[i].reperes[j], nom: r.nom || '' })) }));
+    topo.equipes = equipesActives.map(t => ({ name: t.name, status: t.status || 'active', mission: t.mission || '', typeMission: t.typeMission || '',
+        nbMembres: (t.members || []).length, membres: (t.members || []).map(id => sauveteur(id).name || id) }));
+    topo.appels = appels.map(e => ({ id: e.id, numero: e.numero || '', isoTimestamp: e.isoTimestamp || '', equipe: e.equipe, pointPhone: lettre(e.pointPhone), evenement: e.evenement || '' }));
+    const mi = etat.missionInfo || {};
+    return {
+        typeSecours: mi.typeSecours || 'secours', nomCavite: mi.nomCavite || '', commune: mi.commune || '',
+        cloture: etat.clotureInfo ? etat.clotureInfo.dateHeure || '' : '', clotureIso: etat.clotureInfo ? etat.clotureInfo.isoTimestamp || '' : '',
+        debut: (etat.events || []).reduce((min, e) => (e && e.isoTimestamp && (!min || e.isoTimestamp < min)) ? e.isoTimestamp : min, ''),
+        categories: cats || CATEGORIES_TOUTES,
+        lignes: (etat.events || []).filter(e => e && (!cats || cats.includes(e.categorie || 'autre'))).map(e => ({
+            id: e.id, numero: e.numero || '', dateHeure: e.dateHeure || '', isoTimestamp: e.isoTimestamp || '', categorie: e.categorie || 'autre',
+            important: !!e.messageImportant, evenement: e.evenement || '', secretaire: e.secretaire || '',
+            pointPhone: e.pointPhone ? (e.pointPhone + (nomsPP[e.pointPhone] ? ' — ' + nomsPP[e.pointPhone] : '')) : '', equipe: e.equipe || '',
+        })),
+        equipes: equipesActives.map(t => {
+            const membres = (t.members || []).map(id => sauveteur(id).name || id);
+            return { nom: t.name, mission: t.mission || '', typeMission: t.typeMission || '', lieu: t.lieu || '', chef: membres[0] || '', membres,
+                depuis: t.createdAt || '', dernierAppel: dernierAppel(t.name) };
+        }),
+        sauveteurs: (etat.activeSauveteurIds || []).map(id => {
+            const s = sauveteur(id);
+            const eq = equipesActives.find(t => (t.members || []).includes(id));
+            return { nom: s.name || id, ssf: s.SSF || '', fonctions: s.role || '', activite: activite(id), equipe: eq ? eq.name : '' };
+        }).sort((a, b) => a.nom.localeCompare(b.nom)),
+        topo,
+    };
+};
+const CATEGORIES_TOUTES = ['secours', 'logistique', 'communication', 'equipe', 'progression', 'intendance', 'incident', 'administratif', 'personnel', 'autre'];
+
 // Applique une transformation aux positions des points phone de chaque topo
 const positionsTopos = (etat, transformer) => (etat.topos || []).map(t => ({ ...t, positions: transformer(t.positions || {}) }));
 
