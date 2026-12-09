@@ -1130,7 +1130,7 @@ return <span className="bg-amber-500 text-white px-2 py-1 rounded text-xs font-b
 
                     <div className="mb-6">
                         <h3 className="font-bold text-lg mb-3">📊 Aperçu de la fusion chronologique</h3>
-                        <div className="bg-gray-50 rounded-lg p-4 max-h-96 overflow-y-auto border">
+                        <div className="bg-gray-50 rounded-lg px-4 pb-2 max-h-96 overflow-y-auto border">
                             <table className="w-full text-sm">
                                 <thead className="sticky top-0 bg-gray-200">
                                     <tr>
