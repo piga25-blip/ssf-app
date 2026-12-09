@@ -410,6 +410,32 @@ const base = () => {
     e = appliquer(e, { type: 'TOPOS/SUPPRIMER_REPERE', id: topoTest.id, idRepere: 'r4' });
     const reperesPartenaire = vm.runInContext('topoPartenaire', contexte)(e).topos[0].reperes;
     verifier('Topo : les partenaires voient la victime sans sa précision', reperesPartenaire.length === 1 && reperesPartenaire[0].type === 'victime' && reperesPartenaire[0].nom === '' && reperesPartenaire[0].x === 0.6);
+    // Repère placé aussi sur une autre topo, comme un point phone (demande du 09/12/2026)
+    const topo2 = { ...topoTest, id: 'b'.repeat(16), fichier: 'b'.repeat(16) + '.png' };
+    e = appliquer(e, { type: 'TOPOS/AJOUTER', topo: topo2 });
+    e = appliquer(e, { type: 'TOPOS/MODIFIER_REPERE', id: topoTest.id, idRepere: 'r2', champs: { surTopo: topo2.id, x: 0.123456, y: 0.2 } });
+    let r2 = e.topos[0].reperes[0];
+    verifier('Topo : repère placé sur une 2e topo, sa place sur la 1re inchangée', JSON.stringify(r2.places) === JSON.stringify({ [topo2.id]: { x: 0.1235, y: 0.2 } }) && r2.x === 0.6 && r2.y === 0.7);
+    e = appliquer(e, { type: 'TOPOS/MODIFIER_REPERE', id: topoTest.id, idRepere: 'r2', champs: { surTopo: topo2.id, x: null, y: null } });
+    verifier('Topo : repère retiré de la 2e topo', !e.topos[0].reperes[0].places[topo2.id]);
+    erreurTopo = null;
+    try { reducteurDonnees(e, { type: 'TOPOS/MODIFIER_REPERE', id: topoTest.id, idRepere: 'r2', champs: { surTopo: topoTest.id, x: null, y: null } }); } catch (x) { erreurTopo = x.message; }
+    verifier('Topo : retrait de sa seule topo refusé (le supprimer)', /que sur cette topo/.test(erreurTopo || ''));
+    e = appliquer(e, { type: 'TOPOS/MODIFIER_REPERE', id: topoTest.id, idRepere: 'r2', champs: { surTopo: topo2.id, x: 0.3, y: 0.4 } });
+    e = appliquer(e, { type: 'TOPOS/MODIFIER_REPERE', id: topoTest.id, idRepere: 'r2', champs: { surTopo: topoTest.id, x: null, y: null } });
+    r2 = e.topos[1].reperes[0];
+    verifier('Topo : retiré de sa topo d’origine, le repère passe sur l’autre', e.topos[0].reperes.length === 0 && e.topos[1].reperes.length === 1
+        && r2.id === 'r2' && r2.x === 0.3 && r2.y === 0.4 && !r2.places);
+    // Civière posée à un point phone : placée aussi sur les autres topos où ce point phone est placé
+    e = appliquer(e, { type: 'TOPOS/PLACER_POINT_PHONE', id: topoTest.id, lettre: 'U', x: 0.25, y: 0.5 });
+    e = appliquer(e, { type: 'TOPOS/AJOUTER_REPERE', id: topo2.id, repere: { id: 'r7', type: 'civiere', nom: '', x: 0.9, y: 0.9, equipe: 'Équipe 3' }, heure: iso(12) });
+    e = appliquer(e, { type: 'TOPOS/MODIFIER_REPERE', id: topo2.id, idRepere: 'r7', champs: { equipe: '', x: 0.5, y: 0.5, lettrePose: 'U' }, heure: iso(13) });
+    const r7 = e.topos[1].reperes.find(r => r.id === 'r7');
+    verifier('Topo : civière posée au point phone, placée aussi sur l’autre topo', r7.x === 0.5 && JSON.stringify(r7.places) === JSON.stringify({ [topoTest.id]: { x: 0.25, y: 0.5 } }));
+    e = appliquer(e, { type: 'TOPOS/SUPPRIMER', id: topo2.id });
+    verifier('Topo : 2e topo retirée, la civière qui y était posée passe sur la 1re', e.topos.length === 1 && e.topos[0].reperes.length === 1
+        && e.topos[0].reperes[0].id === 'r7' && e.topos[0].reperes[0].x === 0.25 && !('places' in e.topos[0].reperes[0]));
+    e = appliquer(e, { type: 'TOPOS/SUPPRIMER_REPERE', id: topoTest.id, idRepere: 'r7' });
     e = appliquer(e, { type: 'TOPOS/RENOMMER', id: topoTest.id, nom: 'Coupe' });
     verifier('Topo : renommée', e.topos[0].nom === 'Coupe');
     e = appliquer(e, { type: 'POINTS_PHONE/SUPPRIMER', lettre: 'U' });

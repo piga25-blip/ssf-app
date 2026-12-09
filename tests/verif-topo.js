@@ -218,13 +218,13 @@ const IMAGE = path.join(RACINE, 'Topo', 'Grotte du chateau de la roche.PNG');
         s = lireSecours(dossier)[ID];
         let rep = s.topos.find(t => t.id === idPlan).reperes || [];
         const victime = rep.find(r => r.type === 'victime'), chaud = rep.find(r => r.type === 'pointchaud');
-        controler(`8. Repères posés sur le plan : ${rep.map(r => r.type).join(', ')}`, rep.length === 2 && !!victime && victime.nom === 'au pied du P40'
+        controler(`8. Repères posés sur le plan, pas encore sur la coupe : ${rep.map(r => r.type).join(', ')}`, rep.length === 2 && !!victime && victime.nom === 'au pied du P40'
             && Math.abs(victime.x - 0.5) < 0.02 && !!chaud && chaud.nom === '' && !!chaud.heure
             && (await p.locator(`[data-vue-topo="${idCoupe}"] [data-repere-topo]`).count()) === 0);
         const panneau = await p.locator('[data-panneau-reperes]').innerText();
         controler('8. Panneau des repères : la victime en tête', /Repères \(2\)/.test(panneau) && panneau.indexOf('au pied du P40') < panneau.indexOf('Point chaud'));
         // Glisser la victime
-        const mv = await p.locator(`[data-repere-topo="${victime.id}"]`).boundingBox();
+        const mv = await p.locator(`[data-vue-topo="${idPlan}"] [data-repere-topo="${victime.id}"]`).boundingBox();
         let r8 = await imgPlan();
         await p.mouse.move(mv.x + mv.width / 2, mv.y + mv.height / 2);
         await p.mouse.down();
@@ -235,8 +235,29 @@ const IMAGE = path.join(RACINE, 'Topo', 'Grotte du chateau de la roche.PNG');
         s = lireSecours(dossier)[ID];
         const v2 = s.topos.find(t => t.id === idPlan).reperes.find(r => r.id === victime.id);
         controler(`8. Victime glissée (${v2.x}, ${v2.y}), sans fenêtre ouverte`, Math.abs(v2.x - 0.6) < 0.02 && Math.abs(v2.y - 0.4) < 0.02 && (await p.locator('.fenetre-topo').count()) === 0);
+        // Victime placée aussi sur la coupe, comme un point phone (bouton 📍 du panneau des repères), puis retirée de la coupe
+        const ligneVictime = p.locator('[data-panneau-reperes] > div', { hasText: 'au pied du P40' });
+        await ligneVictime.locator(`[data-placer-repere="${idCoupe}"]`).click();
+        const rC = await p.locator(`[data-vue-topo="${idCoupe}"] [data-image-topo]`).boundingBox();
+        await p.mouse.click(rC.x + rC.width * 0.3, rC.y + rC.height * 0.7);
+        await attendreEcriture(800);
+        s = lireSecours(dossier)[ID];
+        const v3 = s.topos.find(t => t.id === idPlan).reperes.find(r => r.id === victime.id);
+        const placeC = (v3.places || {})[idCoupe];
+        controler(`8. Victime placée sur la coupe (${placeC && placeC.x}, ${placeC && placeC.y}), place sur le plan inchangée, ✔ dans le panneau`,
+            !!placeC && Math.abs(placeC.x - 0.3) < 0.02 && Math.abs(placeC.y - 0.7) < 0.02 && v3.x === v2.x && v3.y === v2.y
+            && (await p.locator(`[data-vue-topo="${idCoupe}"] [data-repere-topo="${victime.id}"]`).count()) === 1
+            && (await ligneVictime.locator(`[data-placer-repere="${idCoupe}"]`).innerText()).includes('✔'));
+        await ligneVictime.locator(`[data-placer-repere="${idCoupe}"]`).click();
+        await p.locator('[data-retirer-placement]').click();
+        await attendreEcriture(800);
+        s = lireSecours(dossier)[ID];
+        const v4 = s.topos.find(t => t.id === idPlan).reperes.find(r => r.id === victime.id);
+        controler('8. Victime retirée de la coupe, toujours sur le plan',
+            !(v4.places || {})[idCoupe] && (await p.locator(`[data-vue-topo="${idCoupe}"] [data-repere-topo="${victime.id}"]`).count()) === 0
+            && (await p.locator(`[data-vue-topo="${idPlan}"] [data-repere-topo="${victime.id}"]`).count()) === 1);
         // Clic : fenêtre, modification
-        await p.locator(`[data-repere-topo="${victime.id}"]`).click();
+        await p.locator(`[data-vue-topo="${idPlan}"] [data-repere-topo="${victime.id}"]`).click();
         await p.waitForTimeout(300);
         fen = await p.locator('.fenetre-topo').innerText();
         controler('8. Fenêtre de la victime : heure de pose et point phone le plus proche', /Posé à/.test(fen) && /Point phone le plus proche/.test(fen));
@@ -246,7 +267,7 @@ const IMAGE = path.join(RACINE, 'Topo', 'Grotte du chateau de la roche.PNG');
         await p.screenshot({ path: path.join(__dirname, 'sortie', 'topo-reperes.png') });
         await p.keyboard.press('Escape');
         // Retrait du point chaud
-        await p.locator(`[data-repere-topo="${chaud.id}"]`).click();
+        await p.locator(`[data-vue-topo="${idPlan}"] [data-repere-topo="${chaud.id}"]`).click();
         await p.waitForTimeout(300);
         await p.locator('.fenetre-topo button', { hasText: 'Retirer' }).click();
         await attendreEcriture(800);

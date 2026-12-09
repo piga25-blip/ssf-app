@@ -185,6 +185,7 @@ const topoPartenaire = (etat) => {
         // Repères : le nom donné à la victime n'est pas transmis (les partenaires voient « Victime »)
         topos: (etat.topos || []).map(t => ({ id: t.id, nom: t.nom, fichier: t.fichier, largeur: t.largeur, hauteur: t.hauteur, positions: t.positions || {},
             reperes: (t.reperes || []).map(r => ({ id: r.id, type: r.type, nom: r.type === 'victime' ? '' : (r.nom || ''), x: r.x, y: r.y, heure: r.heure || '',
+                ...(r.places ? { places: r.places } : {}),
                 ...(r.angle !== undefined ? { angle: r.angle } : {}), ...(r.type === 'perso' ? { icone: r.icone, libelle: r.libelle } : {}), ...(r.type === 'civiere' ? { equipe: r.equipe || '', avecVictime: !!r.avecVictime, porteurs: r.porteurs || [] } : {}) })) })),
         pointsPhone: (etat.pointsPhone || []).filter(pp => lettre(pp)).map(pp => (typeof pp === 'object'
             ? { lettre: pp.lettre, nom: pp.nom || '', typePP: pp.typePP || '', sousTerre: !!pp.sousTerre, estEntree: !!pp.estEntree, ...(pp.demonte ? { demonte: { heure: pp.demonte.heure || '' } } : {}) }
@@ -561,8 +562,21 @@ const ACTIONS_DONNEES = {
         return { ...etat, topos: etat.topos.map(t => t.id === id ? { ...t, nom: nouveau } : t) };
     },
 
+    // Les repères de la topo retirée qui sont aussi placés sur une autre topo y passent
     'TOPOS/SUPPRIMER'(etat, { id }) {
-        return { ...etat, topos: (etat.topos || []).filter(t => t.id !== id) };
+        const retiree = (etat.topos || []).find(t => t.id === id);
+        const restantes = (etat.topos || []).filter(t => t.id !== id).map(t => ({ ...t,
+            reperes: t.reperes ? t.reperes.map(r => { if (!r.places || !r.places[id]) return r; const places = { ...r.places }; delete places[id]; return { ...r, places }; }) : t.reperes }));
+        ((retiree && retiree.reperes) || []).forEach(r => {
+            const dest = restantes.find(t => r.places && r.places[t.id]);
+            if (!dest) return;
+            const places = { ...r.places };
+            const p = places[dest.id];
+            delete places[dest.id]; delete places[id];
+            const { places: _, ...reste } = r;
+            dest.reperes = [...(dest.reperes || []), { ...reste, x: p.x, y: p.y, ...(Object.keys(places).length ? { places } : {}) }];
+        });
+        return { ...etat, topos: restantes };
     },
 
     // Place (x, y entre 0 et 1) ou retire (x null) un point phone sur une topo
@@ -579,8 +593,9 @@ const ACTIONS_DONNEES = {
         }) };
     },
 
-    // Repères d'une topo (point chaud, tente, victime…, demande du 03/12/2026) : propres à chaque topo
-    // (plan et coupe ont chacun les leurs). repere : { id, type, nom, x, y } ; heure : heure de pose.
+    // Repères d'une topo (point chaud, tente, victime…, demande du 03/12/2026). repere : { id, type, nom, x, y } ;
+    // heure : heure de pose. Le repère appartient à la topo où il est posé (x, y) ; comme un point phone, il peut
+    // aussi être placé sur les autres topos (demande du 09/12/2026) : places : { idTopo: { x, y } }.
     'TOPOS/AJOUTER_REPERE'(etat, a) {
         const { id, repere, heure } = a;
         if (!(etat.topos || []).some(t => t.id === id)) refuser('Cette topo n’existe plus (supprimée sur un autre poste ?).');
@@ -612,7 +627,23 @@ const ACTIONS_DONNEES = {
         if (!topo) refuser('Cette topo n’existe plus (supprimée sur un autre poste ?).');
         if (!(topo.reperes || []).some(r => r.id === idRepere)) refuser('Ce repère n’existe plus (supprimé sur un autre poste ?).');
         if (champs.type !== undefined && !TYPES_REPERES.includes(champs.type)) refuser('Type de repère invalide');
-        const bouge = champs.x !== undefined || champs.y !== undefined;
+        // Retiré de sa propre topo (champs.surTopo = id, x null) : il passe sur une autre topo où il est placé
+        if (champs.surTopo === id && (champs.x === null || champs.x === undefined)) {
+            const r = topo.reperes.find(x => x.id === idRepere);
+            const dest = Object.keys(r.places || {}).find(k => k !== id && etat.topos.some(t => t.id === k));
+            if (!dest) refuser('Ce repère n’est placé que sur cette topo : « Retirer » dans sa fenêtre le supprime.');
+            const { places, ...reste } = r;
+            const autres = { ...places };
+            delete autres[dest];
+            const deplace = { ...reste, x: places[dest].x, y: places[dest].y, ...(Object.keys(autres).length ? { places: autres } : {}) };
+            return { ...etat, topos: etat.topos.map(t => t.id === id ? { ...t, reperes: t.reperes.filter(x => x.id !== idRepere) }
+                : t.id === dest ? { ...t, reperes: [...(t.reperes || []), deplace] } : t) };
+        }
+        // Place sur une autre topo (champs.surTopo) : x, y entre 0 et 1, ou x null (retiré de cette topo)
+        const surTopo = champs.surTopo !== undefined && champs.surTopo !== id ? String(champs.surTopo) : null;
+        if (surTopo && !etat.topos.some(t => t.id === surTopo)) refuser('Cette topo n’existe plus (supprimée sur un autre poste ?).');
+        const retirerPlace = !!surTopo && (champs.x === null || champs.x === undefined);
+        const bouge = !retirerPlace && (champs.x !== undefined || champs.y !== undefined);
         if (bouge && !(champs.x >= 0 && champs.x <= 1 && champs.y >= 0 && champs.y <= 1)) refuser('Position hors de la topo');
         if (champs.angle !== undefined && !isFinite(Number(champs.angle))) refuser('Sens du courant d’air invalide');
         const perso = champs.type === 'perso' ? typePersoRepere(champs) : null;
@@ -629,7 +660,19 @@ const ACTIONS_DONNEES = {
             ...(champs.type !== undefined ? { type: champs.type } : {}),
             ...(perso || {}),
             ...(champs.nom !== undefined ? { nom: String(champs.nom || '').trim().slice(0, 80) } : {}),
-            ...(bouge ? { x: Math.round(champs.x * 10000) / 10000, y: Math.round(champs.y * 10000) / 10000 } : {}),
+            ...(bouge && !surTopo ? { x: Math.round(champs.x * 10000) / 10000, y: Math.round(champs.y * 10000) / 10000 } : {}),
+            // Civière posée par son équipe au point phone champs.lettrePose : elle y est aussi sur les autres topos
+            // où ce point phone est placé (et n'apparaît plus sur les autres)
+            ...(bouge && !surTopo && champs.lettrePose ? { places: etat.topos.reduce((places, t) => {
+                const p = t.id !== id && (t.positions || {})[champs.lettrePose];
+                if (p) places[t.id] = { x: p.x, y: p.y };
+                return places;
+            }, {}) } : {}),
+            ...(surTopo ? { places: (() => {
+                const places = { ...(r.places || {}) };
+                if (retirerPlace) delete places[surTopo]; else places[surTopo] = { x: Math.round(champs.x * 10000) / 10000, y: Math.round(champs.y * 10000) / 10000 };
+                return places;
+            })() } : {}),
             ...(champs.angle !== undefined ? { angle: angleRepere(champs.angle) } : {}),
             ...porteurs(r),
         }) }) };

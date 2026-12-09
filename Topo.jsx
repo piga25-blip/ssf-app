@@ -9,6 +9,8 @@
 //   point sont empilées à côté du point phone (au-delà de 3 : une seule pastille « N équipes »).
 // - Clic sur une équipe ou un point phone : petite fenêtre d'explication ; trajet de l'équipe.
 // - Deux topos côte à côte (plan et coupe), chacune avec son zoom : équipes et trajet sur les deux.
+// - Repères (victime, civière, point chaud…) : posés sur une topo, placés aussi sur les autres si besoin ;
+//   comme les points phone, ils se placent sur chaque topo (boutons du panneau Repères).
 // Les durées s'arrêtent à l'heure de clôture (heureDeCalcul, donnees.js).
 // - Aussi affiché sur les postes partenaires (partenaire.html) si le poste principal partage l'onglet
 //   Topo : équipes sans les noms des sauveteurs (nbMembres), consultation seule.
@@ -62,7 +64,6 @@ const topoChampsType = (cle, typesPerso) => {
     return { type: 'perso', icone: t.icone, libelle: t.libelle };
 };
 const topoNomRepere = (r) => (r && r.nom) || topoTypeRepere(r).libelle;
-
 // ===== Civière confiée à une équipe depuis la main courante ou la création d'équipe =====
 // Civières du secours, toutes topos confondues
 const civieresDuSecours = (topos) => (topos || []).flatMap(t => (t.reperes || []).filter(r => r.type === 'civiere').map(r => ({ idTopo: t.id, topo: t, r })));
@@ -101,7 +102,7 @@ const appliquerChoixCiviere = (actions, c, choix, equipe, lettre, options = {}) 
     if (!champs) return;
     if (!c) { if (options.topos) creerCiviere(actions, options.topos, champs.equipe, champs.avecVictime, lettre, options); return; }
     const pos = choix === 'pose' && lettre && (c.topo.positions || {})[lettre];
-    if (pos) { champs.x = pos.x; champs.y = pos.y; }
+    if (pos) { champs.x = pos.x; champs.y = pos.y; champs.lettrePose = lettre; }
     actions.modifierRepereTopo(c.idTopo, c.r.id, champs, options);
 };
 // Point phone « B – Galerie des Bocons » pour la ligne de main courante d'une civière posée
@@ -311,7 +312,9 @@ let VueTopo = ({ topo, topos, choisirTopo, pps, ppDe, equipes, minutesDepuis, ev
     const W = topo.largeur * e, H = topo.hauteur * e;
     const enPx = (pos) => ({ x: pos.x * W, y: pos.y * H });
     const positions = topo.positions || {};
-    const reperes = topo.reperes || [];
+    // Repères de toutes les topos (idTopo : celle où ils ont été posés), comme les points phone
+    const reperes = React.useMemo(() => (topos && topos.length ? topos : [topo])
+        .flatMap(t => (t.reperes || []).map(r => ({ ...r, idTopo: t.id }))), [topos, topo]);
     // Les civières (de toutes les topos) sont dessinées à part : portées, elles suivent leur équipe
     // La victime installée dans une civière n'est plus dessinée à part : la civière rouge la montre
     const victimeEnCiviere = civieres.some(c => c.avecVictime);
@@ -515,7 +518,7 @@ let VueTopo = ({ topo, topos, choisirTopo, pps, ppDe, equipes, minutesDepuis, ev
     const appuiRepere = (ev, r) => {
         if (ev.button !== 0) return;
         ev.stopPropagation();
-        glisseRepere.current = { id: r.id, x0: ev.clientX, y0: ev.clientY, bouge: false };
+        glisseRepere.current = { id: r.id, idTopo: r.idTopo || topo.id, x0: ev.clientX, y0: ev.clientY, bouge: false };
     };
     const actionsRef = React.useRef(actions);
     actionsRef.current = actions;
@@ -536,7 +539,8 @@ let VueTopo = ({ topo, topos, choisirTopo, pps, ppDe, equipes, minutesDepuis, ev
             const g = glisseRepere.current;
             glisseRepere.current = null;
             if (!g) return;
-            if (g.bouge) actionsRef.current.modifierRepereTopo(topo.id, g.id, { x: g.x, y: g.y });   // seulement un repère de cette topo
+            // Repère d'une autre topo : sa place sur celle-ci (sa place sur sa propre topo ne change pas)
+            if (g.bouge) actionsRef.current.modifierRepereTopo(g.idTopo, g.id, g.idTopo === topo.id ? { x: g.x, y: g.y } : { x: g.x, y: g.y, surTopo: topo.id });
             else setPopup(p => (p && p.type === 'repere' && p.cle === g.id) ? null : { type: 'repere', cle: g.id });
         };
         window.addEventListener('mousemove', bouger);
@@ -544,16 +548,28 @@ let VueTopo = ({ topo, topos, choisirTopo, pps, ppDe, equipes, minutesDepuis, ev
         return () => { window.removeEventListener('mousemove', bouger); window.removeEventListener('mouseup', lacher); };
     }, [modifiable, topo.id]);
     // La position glissée reste affichée jusqu'au retour du serveur
-    useEffect(() => { setDeplace(null); }, [topo.reperes]);
+    useEffect(() => { setDeplace(null); }, [reperes]);
 
+    // Place d'un repère sur cette topo : la sienne s'il y a été posé, sinon celle où il a été placé
+    // (places, comme un point phone), sinon null (pas placé sur cette topo)
+    const posFixe = (r) => {
+        if ((r.idTopo || topo.id) === topo.id) return { x: r.x, y: r.y };
+        const p = r.places && r.places[topo.id];
+        return p ? { x: p.x, y: p.y } : null;
+    };
     // Civière : portée, elle est au dernier point phone de son équipe (s'il est placé sur cette topo) ;
-    // posée (ou équipe sans point phone placé), à sa place sur sa propre topo.
+    // posée (ou équipe sans point phone placé), à sa place, comme les autres repères.
     const posCiviere = (r) => {
         const eq = r.equipe && equipes.find(x => x.nom === r.equipe);
         if (eq && eq.dernier && positions[eq.dernier.lettre]) return { ...positions[eq.dernier.lettre], portee: true };
-        return r.idTopo === topo.id ? { x: r.x, y: r.y, portee: false } : null;
+        const p = posFixe(r);
+        return p && { ...p, portee: false };
     };
-    const posRepere = (r) => r.type === 'civiere' ? posCiviere(r) : r;
+    const posRepere = (r) => r.type === 'civiere' ? posCiviere(r) : posFixe(r);
+    const marqueursFixes = () => reperesFixes.map(r => {
+        const pos = posFixe(r);
+        return pos ? marqueurRepere(r, pos) : null;
+    });
     const marqueurCiviere = (r) => {
         const pos = posCiviere(r);
         if (!pos) return null;
@@ -569,7 +585,7 @@ let VueTopo = ({ topo, topos, choisirTopo, pps, ppDe, equipes, minutesDepuis, ev
         const taille = victime ? 36 : 30;
         const etiquette = r.type === 'civiere' ? `${r.avecVictime ? '🆘 ' : 'vide · '}${r.nom ? r.nom + ' · ' : ''}${r.equipe ? topoNomCourt(r.equipe) : 'posée'}`
             : victime || r.nom ? topoNomRepere(r) : '';
-        const glissable = modifiable && !(r.type === 'civiere' && pos.portee) && (r.idTopo || topo.id) === topo.id;
+        const glissable = modifiable && !(r.type === 'civiere' && pos.portee);
         return (
             <div key={'r-' + r.id} style={{ position: 'absolute', left: x, top: y, zIndex: actif || glisse ? 35 : victime ? 14 : 12 }}>
                 {r.type === 'ventilation' && (
@@ -639,9 +655,11 @@ let VueTopo = ({ topo, topos, choisirTopo, pps, ppDe, equipes, minutesDepuis, ev
             // Civière : changement d'équipe ; posée, elle reste où elle est (sur sa topo)
             const changerPorteur = (equipeChoisie) => {
                 const champs = { equipe: equipeChoisie };
-                if (!equipeChoisie && posR && posR.portee && idTopoR === topo.id) { champs.x = posR.x; champs.y = posR.y; }
-                // Posée : à quel point phone (pour la main courante)
+                // Posée : à quel point phone (pour la main courante) ; elle y reste, sur sa propre topo
                 const lettrePose = !equipeChoisie && posR && posR.portee ? (equipes.find(x => x.nom === r.equipe) || {}).dernier : null;
+                const topoR = (topos || []).find(t => t.id === idTopoR) || topo;
+                const posPose = lettrePose && (topoR.positions || {})[lettrePose.lettre];
+                if (posPose) { champs.x = posPose.x; champs.y = posPose.y; champs.lettrePose = lettrePose.lettre; }
                 actions.modifierRepereTopo(idTopoR, r.id, champs, lettrePose ? { lieu: lieuPointPhone(pps.map(p => ({ lettre: p.lettre, nom: p.nom })), lettrePose.lettre) } : {});
                 if (equipeChoisie && r.avecVictime && brancardage) brancardage(equipeChoisie);
             };
@@ -720,10 +738,11 @@ let VueTopo = ({ topo, topos, choisirTopo, pps, ppDe, equipes, minutesDepuis, ev
                         <>
                             <div style={{ display: 'flex', gap: 6, marginTop: 8 }}>
                                 <button onClick={() => setModifRepere({ id: r.id, nom: r.nom || '', type: topoCleType(r, typesPerso), angle: r.angle || 0 })} style={topoStyleBouton({ fontSize: 12, flex: 1 })}>✏️ Modifier</button>
-                                <button onClick={() => { if (window.confirm(`Retirer le repère « ${topoNomRepere(r)} » de cette topo ?`)) { actions.supprimerRepereTopo(idTopoR, r.id); setPopup(null); } }}
+                                <button onClick={() => { if (window.confirm(`Retirer le repère « ${topoNomRepere(r)} » ${(topos || []).length > 1 ? 'de toutes les topos' : 'de la topo'} ?`)) { actions.supprimerRepereTopo(idTopoR, r.id); setPopup(null); } }}
                                     style={topoStyleBouton({ fontSize: 12, flex: 1, borderColor: '#fca5a5' })}>🗑️ Retirer</button>
                             </div>
-                            <p style={{ marginTop: 6, fontSize: 11, color: '#6b7280' }}>{r.type === 'civiere' && r.equipe ? 'Portée, la civière suit son équipe (dernier point phone).' : 'Pour le déplacer : glissez le repère sur la topo.'}</p>
+                            <p style={{ marginTop: 6, fontSize: 11, color: '#6b7280' }}>{r.type === 'civiere' && r.equipe ? 'Portée, la civière suit son équipe (dernier point phone).'
+                                : 'Pour le déplacer : glissez le repère sur la topo.'}</p>
                         </>
                     ))}
                 </div>
@@ -863,7 +882,7 @@ let VueTopo = ({ topo, topos, choisirTopo, pps, ppDe, equipes, minutesDepuis, ev
                     <img data-image-topo src={`/topos/${topo.fichier}`} alt={topo.nom} draggable={false}
                         style={{ position: 'absolute', left: 0, top: 0, width: W, height: H, background: 'white' }} />
                     {dessinTrajet()}
-                    {reperesFixes.map(r => marqueurRepere(r))}
+                    {marqueursFixes()}
                     {civieres.map(marqueurCiviere)}
                     {Object.keys(positions).map(marqueurPP)}
                     {fenetre()}
@@ -984,8 +1003,8 @@ let TopoTab = ({ topos = [], pointsPhone = [], events = [], teams = [], masterSa
         });
         return { ...r, idTopo: t.id, etapes };
     })), [topos, equipes]);
-    // Repères des topos affichées, la victime en tête
-    const reperesAffiches = affichees.flatMap(t => (t.reperes || []).map(r => ({ r, topo: t })))
+    // Repères de toutes les topos (chacun s'affiche sur toutes), la victime en tête
+    const reperesAffiches = topos.flatMap(t => (t.reperes || []).map(r => ({ r, topo: t })))
         .sort((a, b) => (b.r.type === 'victime') - (a.r.type === 'victime'));
 
     // ===== Ajout d'une topo (poste principal) =====
@@ -1013,12 +1032,29 @@ let TopoTab = ({ topos = [], pointsPhone = [], events = [], teams = [], masterSa
     };
 
     const toposDePlacement = placement && topos.find(t => t.id === placement.idTopo);
-    const dejaPlace = toposDePlacement && (toposDePlacement.positions || {})[placement.lettre];
+    // Repère à placer (placement.idRepere) : posé sur sa propre topo, ou placé sur celle-ci (places)
+    const repereAPlacer = placement && placement.idRepere ? reperesAffiches.find(x => x.r.id === placement.idRepere) : null;
+    const repereSur = (x, idTopo) => x.topo.id === idTopo || !!(x.r.places && x.r.places[idTopo]);
+    const dejaPlace = toposDePlacement && (repereAPlacer ? repereSur(repereAPlacer, placement.idTopo) : (toposDePlacement.positions || {})[placement.lettre]);
+    const placer = (idTopo, x, y) => {
+        if (placement.idRepere) {
+            if (repereAPlacer) actions.modifierRepereTopo(repereAPlacer.topo.id, placement.idRepere, repereAPlacer.topo.id === idTopo ? { x, y } : { x, y, surTopo: idTopo });
+        } else actions.placerPointPhoneTopo(idTopo, placement.lettre, x, y);
+        setPlacement(null);
+    };
+    const retirerPlacement = () => {
+        if (!repereAPlacer) actions.placerPointPhoneTopo(placement.idTopo, placement.lettre, null, null);
+        else if (repereAPlacer.topo.id !== placement.idTopo || Object.keys(repereAPlacer.r.places || {}).some(k => k !== placement.idTopo && topos.some(t => t.id === k)))
+            actions.modifierRepereTopo(repereAPlacer.topo.id, placement.idRepere, { surTopo: placement.idTopo, x: null, y: null });
+        else if (window.confirm(`Le repère « ${topoNomRepere(repereAPlacer.r)} » n'est placé que sur cette topo : le supprimer ?`)) actions.supprimerRepereTopo(repereAPlacer.topo.id, placement.idRepere);
+        else return;
+        setPlacement(null);
+    };
     const vue = (topo, choisir) => (
         <VueTopo key={topo.id} topo={topo} topos={topos} choisirTopo={choisir} pps={pps} ppDe={ppDe} equipes={equipes} minutesDepuis={minutesDepuis}
             events={events} trajet={trajet} setTrajet={setTrajet} modifiable={modifiable} actions={actions} civieres={civieres} typesPerso={typesPerso} ajouterTypePerso={ajouterTypePerso}
             brancardage={planning ? (nomEquipe) => passerEnBrancardage(actions, teams.find(t => t.name === nomEquipe && t.status !== 'dissolved'), planning, startHour, totalDays) : null}
-            placement={placement} placer={(x, y) => { actions.placerPointPhoneTopo(topo.id, placement.lettre, x, y); setPlacement(null); }}
+            placement={placement} placer={(x, y) => placer(topo.id, x, y)}
             apresRetrait={() => setPlacement(null)} />
     );
 
@@ -1063,8 +1099,8 @@ let TopoTab = ({ topos = [], pointsPhone = [], events = [], teams = [], masterSa
                     <div style={{ flex: 1, minWidth: 0 }}>
                         {placement && toposDePlacement && (
                             <div style={{ marginBottom: 6, padding: '6px 10px', borderRadius: 6, background: '#fef3c7', border: '2px solid #f59e0b', fontWeight: 700 }}>
-                                📍 Cliquez sur la topo « {toposDePlacement.nom} » à l'emplacement du point phone <strong>{placement.lettre}</strong> (Échap pour annuler).
-                                {dejaPlace && <button onClick={() => { actions.placerPointPhoneTopo(placement.idTopo, placement.lettre, null, null); setPlacement(null); }}
+                                📍 Cliquez sur la topo « {toposDePlacement.nom} » à l'emplacement {repereAPlacer ? <>du repère <strong>{topoNomRepere(repereAPlacer.r)}</strong></> : <>du point phone <strong>{placement.lettre}</strong></>} (Échap pour annuler).
+                                {dejaPlace && <button data-retirer-placement onClick={retirerPlacement}
                                     style={topoStyleBouton({ marginLeft: 10, fontSize: 12, padding: '2px 8px', color: '#b91c1c' })}>✖ Retirer de cette topo</button>}
                                 <button onClick={() => setPlacement(null)} style={topoStyleBouton({ marginLeft: 6, fontSize: 12, padding: '2px 8px' })}>Annuler</button>
                             </div>
@@ -1083,7 +1119,7 @@ let TopoTab = ({ topos = [], pointsPhone = [], events = [], teams = [], masterSa
                                 </span>
                             ))}
                             <span>|</span>
-                            {/* Repères : seulement les types posés sur les topos affichées */}
+                            {/* Repères : seulement les types posés */}
                             {reperesAffiches.map(({ r }) => topoTypeRepere(r)).filter((t, i, l) => l.findIndex(x => x.icone === t.icone && x.libelle === t.libelle) === i)
                                 .map(t => <span key={t.icone + t.libelle}>{t.icone} {t.libelle.split(' (')[0]}</span>)}
                             {reperesAffiches.length > 0 && <span>|</span>}
@@ -1131,10 +1167,22 @@ let TopoTab = ({ topos = [], pointsPhone = [], events = [], teams = [], masterSa
                                         <span style={{ flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={topoNomRepere(r)}>
                                             {topoNomRepere(r)}{r.type === 'civiere' ? (r.equipe ? ` · portée par ${r.equipe}` : ' · posée') : ''}{r.type === 'victime' && civieres.some(c => c.avecVictime) ? ' · dans la civière' : ''}
                                         </span>
-                                        {affichees.length > 1 && <span style={{ fontSize: 11, color: '#6b7280', flexShrink: 0 }}>{topoNomBouton(t.nom)}</span>}
+                                        {modifiable ? affichees.map(ta => {
+                                            const place = repereSur({ r, topo: t }, ta.id);
+                                            const choisi = placement && placement.idRepere === r.id && placement.idTopo === ta.id;
+                                            return (
+                                                <button key={ta.id} data-placer-repere={ta.id} onClick={() => setPlacement(choisi ? null : { idRepere: r.id, idTopo: ta.id })}
+                                                    title={`${place ? 'Déplacer ou retirer' : 'Placer'} sur « ${ta.nom} »`}
+                                                    style={topoStyleBouton({ fontSize: 11, padding: '1px 5px', whiteSpace: 'nowrap', flexShrink: 0, fontWeight: 400,
+                                                        background: choisi ? '#f59e0b' : place ? '#dcfce7' : 'white', borderColor: place ? '#86efac' : '#d1d5db' })}>
+                                                    {affichees.length > 1 ? `${topoNomBouton(ta.nom)} ` : ''}{place ? '✔' : '📍'}
+                                                </button>
+                                            );
+                                        }) : topos.length > 1 && <span title={`Posé sur la topo « ${t.nom} »`} style={{ fontSize: 11, color: '#6b7280', flexShrink: 0 }}>{topoNomBouton(t.nom)}</span>}
                                     </div>
                                 );
                             })}
+                            {modifiable && reperesAffiches.length > 0 && topos.length > 1 && <p style={{ marginTop: 4, fontSize: 11, color: '#6b7280' }}>Comme un point phone, un repère se place sur chaque topo : 📍 placer (puis clic sur l'image) ; ✔ : placé (clic pour déplacer ou retirer).</p>}
                         </div>
                         <div style={{ background: 'white', borderRadius: 10, border: '1px solid #e5e7eb', padding: 10 }}>
                             <p style={{ fontWeight: 800, marginBottom: 6 }}>📞 Points phone</p>
