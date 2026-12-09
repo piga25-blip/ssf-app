@@ -63,8 +63,8 @@ const ouverture = Math.max(8, 5 + chapitres.length * 1.2);   // durée du carton
 // Textes lus : le titre sur le carton d'ouverture, puis chaque chapitre et chaque explication
 const parler = s => s
     .replace(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}\u{2190}-\u{21FF}\u{FE0F}]/gu, '')
-    .replace(/[«»"›]/g, '').replace(/N°/g, 'numéro ').replace(/\s+/g, ' ').trim();
-const textes = [{ t: 0.8, texte: numero ? `Application SSF. Film numéro ${numero} : ${titre}.` : `Application SSF, ${groupe.serie}. ${titre}.` }];
+    .replace(/[«»"›]/g, '').replace(/N°/g, 'numéro ').replace(/\bCRON\b/g, 'Cron').replace(/\s+/g, ' ').trim();
+const textes = [{ t: 0.8, texte: numero ? `Application SSF. Film numéro ${numero} : ${parler(titre)}.` : `Application SSF, ${groupe.serie}. ${parler(titre)}.` }];
 for (const m of marques) {
     if (m.type === 'chapitre') textes.push({ t: ouverture + m.s, texte: parler(m.texte) + '.' });
     if (m.type === 'dire') textes.push({ t: ouverture + m.s + 0.3, texte: parler(m.texte) + (m.pourquoi ? ' Pourquoi ? ' + parler(m.pourquoi) : '') });
@@ -73,7 +73,7 @@ for (const m of marques) {
 // Synthèse vocale (fichiers gardés : une phrase inchangée n'est pas refaite)
 const fichiers = textes.map((x, i) => path.join(TRAVAIL, `${String(i).padStart(3, '0')}.${MOTEURS[moteur].ext}`));
 const aFaire = textes.map((x, i) => ({ texte: x.texte, fichier: fichiers[i] }))
-    .filter(x => !fs.existsSync(x.fichier) || fs.readFileSync(x.fichier + '.txt', 'utf8') !== x.texte);
+    .filter(x => !fs.existsSync(x.fichier) || !fs.existsSync(x.fichier + '.txt') || fs.readFileSync(x.fichier + '.txt', 'utf8') !== x.texte);
 if (aFaire.length) {
     const liste = path.join(TRAVAIL, 'a-faire.json');
     fs.writeFileSync(liste, JSON.stringify(aFaire), 'utf8');
@@ -95,7 +95,14 @@ import truststore; truststore.inject_into_ssl()
 import edge_tts
 async def main():
     for x in json.load(open(sys.argv[1], encoding='utf-8')):
-        await edge_tts.Communicate(x['texte'], 'fr-FR-DeniseNeural').save(x['fichier'])
+        # Le service en ligne échoue parfois sur une phrase (aucun son reçu) : quelques nouvelles tentatives
+        for essai in range(5):
+            try:
+                await edge_tts.Communicate(x['texte'], 'fr-FR-DeniseNeural').save(x['fichier'])
+                break
+            except Exception:
+                if essai == 4: raise
+                await asyncio.sleep(3 * (essai + 1))
 asyncio.run(main())
 `, 'utf8');
         execFileSync('python', [py, liste], { stdio: 'inherit' });

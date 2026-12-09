@@ -1,5 +1,5 @@
 // Film : partager avec les partenaires (PC pompiers, gendarmerie…) — catégories transmises,
-// exceptions ligne par ligne (🔒 / 📤), document papier, poste partenaire en réseau avec son propre
+// exceptions ligne par ligne (🔒 / 📤), document papier ou fichier (main courante et topos au choix), poste partenaire en réseau avec son propre
 // code (extrait seulement, en direct), onglet Topo partagé (équipes sans les noms, appels sans le
 // texte), sécurité des codes (nouveaux codes à chaque nouveau dossier).
 const { executer } = require('./outils');
@@ -100,6 +100,10 @@ executer('12-partenaires', 'Partager avec les partenaires', async (t) => {
     await t.viser(p.locator('.bg-gray-100.rounded.p-3').filter({ hasText: 'transmise' }));
     await t.dire('Le compte tient compte des exceptions : une ligne 🔒 retenue, une ligne 📤 ajoutée.');
     await t.saisir(t.champ('Transmis à : ex. PC pompiers'), 'PC pompiers SDIS 25');
+    await t.viser(p.locator('[data-choix-document]'));
+    await t.dire('Sous « Document à remettre ou envoyer », on choisit le contenu : la main courante abrégée, cochée, et chaque topo du secours.',
+        'Une topo imprimée aide beaucoup le PC pompiers ou la préfecture à situer les équipes.');
+    await t.cocher(p.locator('[data-topo-document]').first());
     // La version papier s'ouvre d'habitude dans une nouvelle fenêtre : pour le film, elle est affichée par-dessus l'application
     await p.evaluate(() => {
         window.open = () => {
@@ -107,17 +111,32 @@ executer('12-partenaires', 'Partager avec les partenaires', async (t) => {
             const cadre = document.createElement('div');
             cadre.id = 'film-apercu';
             cadre.style.cssText = 'position:fixed;inset:30px 60px;z-index:99999;background:#fff;box-shadow:0 0 0 9999px rgba(0,0,0,.45);border-radius:8px;overflow:hidden';
-            return { document: { write: (s) => { html += s; }, close: () => {
+            return { document: { open: () => { html = ''; }, write: (s) => { html += s; }, close: () => {
                 const f = document.createElement('iframe'); f.style.cssText = 'width:100%;height:100%;border:0'; f.srcdoc = html;
                 cadre.appendChild(f); document.body.appendChild(cadre);
             } }, focus: () => {} };
         };
     });
-    await t.clic(t.bouton('🖨️ Imprimer l\'extrait'));
+    await t.clic(t.bouton(/^🖨️ Imprimer$/));
+    await p.locator('#film-apercu iframe').waitFor({ timeout: 20000 }).catch(() => {});
+    await p.waitForTimeout(1500);
     await capture(t, 'document');
-    await t.dire('« Imprimer l\'extrait » met en page le document : le secours, le destinataire, puis les lignes transmises. On l\'imprime, ou on l\'enregistre en PDF pour l\'envoyer par courriel.',
+    await t.dire('« Imprimer » met en page le document : le secours, le destinataire, puis les lignes transmises.',
         'La ligne avec le nom de la victime n\'y est pas ; celle de l\'arrivée des pompiers y est. Les repas non plus ne sont pas transmis.');
+    const apercu = p.frameLocator('#film-apercu iframe');
+    await apercu.locator('h2.section', { hasText: 'Topo' }).first().evaluate(el => el.scrollIntoView({ behavior: 'smooth', block: 'start' })).catch(() => {});
+    await t.rythme(1.5);
+    await apercu.locator('.topo-cadre .eqs').first().evaluate(el => el.scrollIntoView({ behavior: 'smooth', block: 'center' })).catch(() => {});
+    await t.rythme(1.5);
+    await capture(t, 'document-topo');
+    await t.dire('Puis la topo, sur sa propre page : les points phone et les équipes à leur dernier appel, avec l\'heure. Jamais les noms des sauveteurs.');
     await p.evaluate(() => { const c = document.getElementById('film-apercu'); if (c) c.remove(); });
+    await t.clic(p.locator('[data-fichier-partenaire]'));
+    await p.locator('text=/Fichier « Extrait_SSF_/').waitFor({ timeout: 20000 }).catch(() => {});
+    await t.viser(p.locator('text=/Fichier « Extrait_SSF_/'));
+    await capture(t, 'fichier');
+    await t.dire('« 💾 Fichier à envoyer » enregistre le même document dans un seul fichier, à joindre à un courriel ou à un message. Il s\'ouvre sur tout ordinateur ou téléphone, sans Internet.',
+        'Pour un PDF, on imprime avec l\'imprimante « Enregistrer au format PDF ».');
     await fermerFenetre();
 
     await t.chapitre('Le poste partenaire en réseau');
