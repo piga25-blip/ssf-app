@@ -373,8 +373,15 @@ En cas d'installation douteuse sur un PC : `dist/Diagnostic/diagnostic-ssf.cmd` 
     `voix.js neurale <id>` ; copies avec et sans voix dans `E:\Vidéos\Films de formation SSF\`
     (`Avec voix` et `Sans voix`).
 
+- **Correction à publier** (15/12/2026, commit `e8ec0f3` sur `main`, pas encore dans une version) :
+  fenêtre « Importer et Fusionner une MC Secondaire » — dans l'aperçu chronologique, des lignes passaient
+  au-dessus de l'en-tête du tableau en faisant défiler (marge haute du cadre, `Modals.jsx`).
+
 ## 7. Reste à faire
 
+- **Projets en étude** (15/12/2026, rien codé) : programme séparé « SSF Plongée » (imprimés 079 à 090)
+  et recherche en cavité labyrinthique (SSF 034 et 035) dans l'application actuelle. Voir
+  [`PROJETS_EN_ETUDE.md`](PROJETS_EN_ETUDE.md).
 - **Scénario de formation** : ajouter la récupération depuis la base nationale (à faire plus tard,
   à la demande de l'utilisateur).
 - **Films** : à retourner une fois les remarques des conseillers techniques traitées (bouton
