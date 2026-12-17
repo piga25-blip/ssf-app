@@ -384,6 +384,12 @@ En cas d'installation douteuse sur un PC : `dist/Diagnostic/diagnostic-ssf.cmd` 
   - aperçu de fusion d'une MC secondaire : l'en-tête du tableau reste en haut (commit `e8ec0f3`) ;
   - tests `verif-labyrinthe` et `verif-labyrinthe-ecran` ajoutés à `npm test` ; fiches en 14.3.0.
     Notice Word et kits pas encore mis à jour.
+- **Film 10 « Rechercher dans une cavité labyrinthique »** (18/12/2026, `14-labyrinthe.js`, 15,3 min,
+  validé par l'utilisateur) : méthode SSF 034, case des infos du secours, mission au départ PC, résultat
+  au retour, victime annoncée par téléphone, tableau SSF 035 et aides, vérification par d'autres
+  sauveteurs (phase 2), zones tracées sur la topo, extrait partenaire et copie CRON. Plan de la mine de
+  Fontvieille (`Exercice Fontvieille/Fontvieille_plan_SCM_2009.jpg`, CC BY-SA, auteurs cités dans le film).
+  Copié avec et sans voix dans `E:\Vidéos\Films de formation SSF\`.
 
 ## 7. Reste à faire
 
