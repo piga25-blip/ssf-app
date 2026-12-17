@@ -7,7 +7,7 @@
 //   inscription.json    sauveteurs (liste, actifs, n° permanents)
 //   main-courante.json  lignes de main courante, prochain numéro
 //   planning.json       planning, heure de début, nombre de jours
-//   equipes.json        équipes, n° d'équipe déjà utilisés
+//   equipes.json        équipes, n° d'équipe déjà utilisés, recherches en labyrinthe (SSF 035)
 //   points-phone.json   points phones, topographies (les images sont dans <données>/topos/)
 //   journal.log         une ligne par action, dans l'ordre (qui, quoi, quand)
 //   sauvegardes/        copies horodatées
@@ -25,7 +25,7 @@ const PARTIES = {
     'inscription.json': ['masterSauveteursList', 'activeSauveteurIds', 'sauveteurPermanentNumbers', 'nextPermanentNumber'],
     'main-courante.json': ['events', 'nextEventNumber'],
     'planning.json': ['planning', 'startHour', 'totalDays'],
-    'equipes.json': ['teams', 'usedTeamNumbers'],
+    'equipes.json': ['teams', 'usedTeamNumbers', 'recherches'],
     'points-phone.json': ['pointsPhone', 'topos'],
 };
 const PARTIE_DE_CLE = {};

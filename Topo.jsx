@@ -278,11 +278,16 @@ const topoCouleurEquipe = (nom, index) => {
 const topoNomBouton = (nom) => (String(nom || '').length > 11 ? String(nom).slice(0, 10) + '…' : String(nom || ''));
 const topoStyleBouton = (style = {}) => ({ padding: '5px 10px', borderRadius: 6, fontWeight: 700, fontSize: 13, cursor: 'pointer', border: '1px solid #d1d5db', background: 'white', ...style });
 
+// Zones de recherche en labyrinthe (SSF 035) : couleur du trait selon le résultat (donnees.js : RESULTATS_RECHERCHE)
+const topoCouleurZoneRecherche = (z) => z.resultat && RESULTATS_RECHERCHE[z.resultat] ? RESULTATS_RECHERCHE[z.resultat].couleur : (z.retour ? '#9ca3af' : '#6b7280');
+const topoLibelleZoneRecherche = (z) => z.resultat && RESULTATS_RECHERCHE[z.resultat] ? RESULTATS_RECHERCHE[z.resultat].libelle : (z.retour ? 'résultat non indiqué' : 'recherche en cours');
+
 // ============================================
 // UNE TOPO : image, zoom, points phone, équipes, fenêtre d'explication, trajet
 // ============================================
 let VueTopo = ({ topo, topos, choisirTopo, pps, ppDe, equipes, minutesDepuis, events, trajet, setTrajet,
-    placement, placer, modifiable, actions, apresRetrait, civieres = [], typesPerso = [], ajouterTypePerso, brancardage }) => {
+    placement, placer, modifiable, actions, apresRetrait, civieres = [], typesPerso = [], ajouterTypePerso, brancardage,
+    zonesRecherche = [], trace = null, ajouterPointTrace }) => {
     const [echelle, setEchelle] = useState(null);           // null : topo entière
     const [popup, setPopup] = useState(null);               // { type: 'equipe' | 'pp', cle }
     const [creation, setCreation] = useState(null);         // double-clic : { x, y, nature: 'pp' | 'repere', lettre, nom, type, typeRepere, nomRepere }
@@ -294,6 +299,11 @@ let VueTopo = ({ topo, topos, choisirTopo, pps, ppDe, equipes, minutesDepuis, ev
     const zoneRef = React.useRef(null);
     const glisse = React.useRef(null);
     const enPlacement = !!placement && placement.idTopo === topo.id;
+    // Tracé d'une zone de recherche (labyrinthe) en cours : chaque clic ajoute un point sur cette topo
+    const enTrace = !!trace && (!trace.idTopo || trace.idTopo === topo.id);
+    // Pendant un tracé ou un placement, les pastilles laissent passer les clics (sinon elles ouvrent leur fiche)
+    const clicsSurLaTopo = enTrace || enPlacement;
+    useEffect(() => { if (clicsSurLaTopo) { setPopup(null); setCreation(null); } }, [clicsSurLaTopo]);
 
     useEffect(() => { setEchelle(null); setPopup(null); setRenommage(null); setCreation(null); setModifRepere(null); }, [topo.id]);
 
@@ -368,6 +378,10 @@ let VueTopo = ({ topo, topos, choisirTopo, pps, ppDe, equipes, minutesDepuis, ev
             const r = ev.currentTarget.querySelector('[data-image-topo]').getBoundingClientRect();
             const x = (ev.clientX - r.left) / r.width, y = (ev.clientY - r.top) / r.height;
             if (x >= 0 && x <= 1 && y >= 0 && y <= 1) placer(x, y);
+        } else if (enTrace) {
+            const r = ev.currentTarget.querySelector('[data-image-topo]').getBoundingClientRect();
+            const x = (ev.clientX - r.left) / r.width, y = (ev.clientY - r.top) / r.height;
+            if (x >= 0 && x <= 1 && y >= 0 && y <= 1) ajouterPointTrace(topo.id, x, y);
         } else if (!ev.target.closest('[data-marqueur-topo]')) setPopup(null);
     };
 
@@ -375,7 +389,7 @@ let VueTopo = ({ topo, topos, choisirTopo, pps, ppDe, equipes, minutesDepuis, ev
     const LETTRES = Array.from({ length: 26 }, (_, i) => String.fromCharCode(65 + i));
     const lettresPrises = pps.map(p => p.lettre);
     const doubleClic = (ev) => {
-        if (!modifiable || placement || ev.target.closest('[data-marqueur-topo]')) return;
+        if (!modifiable || placement || trace || ev.target.closest('[data-marqueur-topo]')) return;
         const r = ev.currentTarget.querySelector('[data-image-topo]').getBoundingClientRect();
         const x = (ev.clientX - r.left) / r.width, y = (ev.clientY - r.top) / r.height;
         if (x < 0 || x > 1 || y < 0 || y > 1) return;
@@ -842,6 +856,36 @@ let VueTopo = ({ topo, topos, choisirTopo, pps, ppDe, equipes, minutesDepuis, ev
         );
     };
 
+    // ===== Zones de recherche (labyrinthe) : trait le long des galeries, couleur du résultat =====
+    const dessinZonesRecherche = () => {
+        const tracees = zonesRecherche.filter(z => z.traces && Array.isArray(z.traces[topo.id]) && z.traces[topo.id].length > 0);
+        const enCours = trace && trace.idTopo === topo.id && trace.points.length > 0 ? trace.points : null;
+        if (tracees.length === 0 && !enCours) return null;
+        const chemin = (pts) => pts.map(p => `${(p.x * W).toFixed(1)},${(p.y * H).toFixed(1)}`).join(' ');
+        return (
+            <svg width={W} height={H} style={{ position: 'absolute', left: 0, top: 0, pointerEvents: 'none', zIndex: 4 }}>
+                {tracees.map(z => {
+                    const pts = z.traces[topo.id], c = topoCouleurZoneRecherche(z), p0 = pts[0];
+                    return (
+                        <g key={z.id} data-zone-recherche-topo={z.numero} data-couleur={c}>
+                            {pts.length > 1 && <polyline points={chemin(pts)} fill="none" stroke="white" strokeWidth="10" strokeLinejoin="round" strokeLinecap="round" opacity="0.8" />}
+                            {pts.length > 1 && <polyline points={chemin(pts)} fill="none" stroke={c} strokeWidth="6" strokeLinejoin="round" strokeLinecap="round" opacity="0.9" />}
+                            <circle cx={p0.x * W} cy={p0.y * H} r="11" fill={c} stroke="white" strokeWidth="2" />
+                            <text x={p0.x * W} y={p0.y * H + 4} textAnchor="middle" fontSize="11" fontWeight="800" fill="white">{z.numero}</text>
+                            <title>{`Zone n° ${z.numero}${z.zone ? ' – ' + z.zone : ''} (${z.equipe}) : ${topoLibelleZoneRecherche(z)}`}</title>
+                        </g>
+                    );
+                })}
+                {enCours && (
+                    <g data-trace-en-cours>
+                        {enCours.length > 1 && <polyline points={chemin(enCours)} fill="none" stroke="#7c3aed" strokeWidth="5" strokeDasharray="10 6" strokeLinejoin="round" strokeLinecap="round" />}
+                        {enCours.map((p, i) => <circle key={i} cx={p.x * W} cy={p.y * H} r="5" fill="#7c3aed" stroke="white" strokeWidth="1.5" />)}
+                    </g>
+                )}
+            </svg>
+        );
+    };
+
     const renommer = () => { if (renommage && renommage.trim()) actions.renommerTopo(topo.id, renommage.trim()); setRenommage(null); };
 
     return (
@@ -877,14 +921,17 @@ let VueTopo = ({ topo, topos, choisirTopo, pps, ppDe, equipes, minutesDepuis, ev
             <div ref={zoneRef} onMouseDown={appui} onMouseMove={deplacement} onMouseUp={relache} onDoubleClick={doubleClic} onMouseLeave={() => { glisse.current = null; }}
                 title={modifiable && !placement ? 'Double-clic : nouveau point phone ou repère à cet endroit' : undefined}
                 style={{ position: 'relative', height: '70vh', overflow: 'auto', background: '#e5e7eb', borderRadius: 10,
-                    border: enPlacement ? '3px solid #f59e0b' : '2px solid #9ca3af', cursor: enPlacement ? 'crosshair' : 'grab', userSelect: 'none' }}>
+                    border: enPlacement ? '3px solid #f59e0b' : enTrace ? '3px solid #7c3aed' : '2px solid #9ca3af', cursor: enPlacement || enTrace ? 'crosshair' : 'grab', userSelect: 'none' }}>
                 <div style={{ position: 'relative', width: W, height: H }}>
                     <img data-image-topo src={`/topos/${topo.fichier}`} alt={topo.nom} draggable={false}
                         style={{ position: 'absolute', left: 0, top: 0, width: W, height: H, background: 'white' }} />
+                    {dessinZonesRecherche()}
                     {dessinTrajet()}
-                    {marqueursFixes()}
-                    {civieres.map(marqueurCiviere)}
-                    {Object.keys(positions).map(marqueurPP)}
+                    <div data-pastilles-topo style={{ pointerEvents: clicsSurLaTopo ? 'none' : 'auto' }}>
+                        {marqueursFixes()}
+                        {civieres.map(marqueurCiviere)}
+                        {Object.keys(positions).map(marqueurPP)}
+                    </div>
                     {fenetre()}
                     {ficheCreation()}
                 </div>
@@ -897,11 +944,28 @@ let VueTopo = ({ topo, topos, choisirTopo, pps, ppDe, equipes, minutesDepuis, ev
 // ONGLET : une topo, ou deux côte à côte ; panneau des équipes et des points phone
 // ============================================
 let TopoTab = ({ topos = [], pointsPhone = [], events = [], teams = [], masterSauveteursList = [], actions, connexion, estPrincipal, clotureInfo,
-    planning, startHour, totalDays }) => {
+    planning, startHour, totalDays, recherches = null }) => {
     const [idGauche, setIdGauche] = useState(null);
     const [idDroite, setIdDroite] = useState(null);
     const [coteACote, setCoteACote] = useState(() => storageGet('ssf_topo_cote_a_cote', 'false') === 'true');
     const [placement, setPlacement] = useState(null);       // { lettre, idTopo } : point phone à placer
+    // Recherche en labyrinthe (recherches non null : case cochée) : zones tracées le long des galeries ;
+    // trace : { idLigne, idTopo, points } pendant le tracé d'une zone (poste principal ou de saisie)
+    const [trace, setTrace] = useState(null);
+    const [ligneATracer, setLigneATracer] = useState('');
+    const zonesRecherche = recherches ? tableauRecherches(recherches) : [];
+    const peutTracer = !!recherches && !clotureInfo && (!!estPrincipal || !!(connexion && connexion.role === 'saisie'));
+    const ajouterPointTrace = (idTopo, x, y) => setTrace(t => t && (!t.idTopo || t.idTopo === idTopo) ? { ...t, idTopo, points: [...t.points, { x, y }] } : t);
+    const terminerTrace = () => {
+        const z = zonesRecherche.find(l => l.id === trace.idLigne);
+        if (z && trace.idTopo && trace.points.length > 1) actions.modifierRecherche(z.id, { traces: { ...(z.traces || {}), [trace.idTopo]: trace.points } });
+        setTrace(null);
+    };
+    const effacerTrace = (z) => {
+        const traces = { ...(z.traces || {}) };
+        topos.forEach(t => { delete traces[t.id]; });
+        if (window.confirm(`Effacer le tracé de la zone n° ${z.numero}${z.zone ? ' (' + z.zone + ')' : ''} sur les topos ?`)) actions.modifierRecherche(z.id, { traces });
+    };
     const [trajet, setTrajet] = useState(null);             // équipe dont le trajet est affiché (sur toutes les vues)
     const [message, setMessage] = useState(null);
     const [envoiEnCours, setEnvoiEnCours] = useState(false);
@@ -935,7 +999,7 @@ let TopoTab = ({ topos = [], pointsPhone = [], events = [], teams = [], masterSa
         }
     }, [topos.length]);
     useEffect(() => {
-        const echap = (ev) => { if (ev.key === 'Escape') setPlacement(null); };
+        const echap = (ev) => { if (ev.key === 'Escape') { setPlacement(null); setTrace(null); } };
         window.addEventListener('keydown', echap);
         return () => window.removeEventListener('keydown', echap);
     }, []);
@@ -1055,6 +1119,7 @@ let TopoTab = ({ topos = [], pointsPhone = [], events = [], teams = [], masterSa
             events={events} trajet={trajet} setTrajet={setTrajet} modifiable={modifiable} actions={actions} civieres={civieres} typesPerso={typesPerso} ajouterTypePerso={ajouterTypePerso}
             brancardage={planning ? (nomEquipe) => passerEnBrancardage(actions, teams.find(t => t.name === nomEquipe && t.status !== 'dissolved'), planning, startHour, totalDays) : null}
             placement={placement} placer={(x, y) => placer(topo.id, x, y)}
+            zonesRecherche={zonesRecherche} trace={trace} ajouterPointTrace={ajouterPointTrace}
             apresRetrait={() => setPlacement(null)} />
     );
 
@@ -1097,6 +1162,32 @@ let TopoTab = ({ topos = [], pointsPhone = [], events = [], teams = [], masterSa
             ) : (
                 <div style={{ display: 'flex', gap: 12, alignItems: 'flex-start' }}>
                     <div style={{ flex: 1, minWidth: 0 }}>
+                        {/* Recherche en labyrinthe : tracer la zone fouillée par une équipe le long des galeries */}
+                        {peutTracer && !placement && (
+                            <div data-barre-trace style={{ marginBottom: 6, padding: '6px 10px', borderRadius: 6, background: '#f5f3ff', border: '2px solid ' + (trace ? '#7c3aed' : '#c4b5fd'), display: 'flex', flexWrap: 'wrap', gap: 6, alignItems: 'center', fontSize: 13 }}>
+                                {!trace ? (
+                                    <>
+                                        <strong style={{ color: '#4c1d95' }}>🧭 Zones de recherche :</strong>
+                                        <select data-ligne-a-tracer value={ligneATracer} onChange={(e) => setLigneATracer(e.target.value)} style={{ padding: '3px 6px', border: '1px solid #c4b5fd', borderRadius: 6, maxWidth: 380 }}>
+                                            <option value="">— Choisir la zone (ligne du tableau SSF 035) —</option>
+                                            {[...zonesRecherche].reverse().map(z => <option key={z.id} value={z.id}>n° {z.numero} — {z.equipe}{z.zone ? ' — ' + z.zone : ''}{z.traces && Object.keys(z.traces).some(k => topos.some(t => t.id === k) && (z.traces[k] || []).length) ? ' (tracée)' : ''}</option>)}
+                                        </select>
+                                        <button data-commencer-trace disabled={!ligneATracer} onClick={() => { setTrace({ idLigne: ligneATracer, idTopo: null, points: [] }); }}
+                                            style={topoStyleBouton({ fontSize: 12, background: ligneATracer ? '#7c3aed' : '#e5e7eb', color: ligneATracer ? 'white' : '#6b7280', borderColor: '#7c3aed' })}>✏️ Tracer sur la topo</button>
+                                        {(() => { const z = zonesRecherche.find(l => l.id === ligneATracer); return z && z.traces && Object.keys(z.traces).some(k => topos.some(t => t.id === k)) ? (
+                                            <button data-effacer-trace onClick={() => effacerTrace(z)} style={topoStyleBouton({ fontSize: 12, color: '#b91c1c' })}>✖ Effacer le tracé</button>) : null; })()}
+                                        {zonesRecherche.length === 0 && <span style={{ color: '#6b7280' }}>aucune équipe de recherche engagée</span>}
+                                    </>
+                                ) : (
+                                    <>
+                                        <strong style={{ color: '#4c1d95' }}>✏️ Cliquez le long de la galerie parcourue{trace.idTopo ? '' : ' (sur la topo de votre choix)'} : {trace.points.length} point{trace.points.length > 1 ? 's' : ''}</strong>
+                                        <button onClick={() => setTrace({ ...trace, points: trace.points.slice(0, -1), idTopo: trace.points.length > 1 ? trace.idTopo : null })} disabled={!trace.points.length} style={topoStyleBouton({ fontSize: 12 })}>↶ Retirer le dernier point</button>
+                                        <button data-terminer-trace onClick={terminerTrace} disabled={trace.points.length < 2} style={topoStyleBouton({ fontSize: 12, background: trace.points.length > 1 ? '#15803d' : '#e5e7eb', color: trace.points.length > 1 ? 'white' : '#6b7280', borderColor: '#15803d' })}>✓ Terminer</button>
+                                        <button onClick={() => setTrace(null)} style={topoStyleBouton({ fontSize: 12 })}>Annuler</button>
+                                    </>
+                                )}
+                            </div>
+                        )}
                         {placement && toposDePlacement && (
                             <div style={{ marginBottom: 6, padding: '6px 10px', borderRadius: 6, background: '#fef3c7', border: '2px solid #f59e0b', fontWeight: 700 }}>
                                 📍 Cliquez sur la topo « {toposDePlacement.nom} » à l'emplacement {repereAPlacer ? <>du repère <strong>{topoNomRepere(repereAPlacer.r)}</strong></> : <>du point phone <strong>{placement.lettre}</strong></>} (Échap pour annuler).
@@ -1123,6 +1214,14 @@ let TopoTab = ({ topos = [], pointsPhone = [], events = [], teams = [], masterSa
                             {reperesAffiches.map(({ r }) => topoTypeRepere(r)).filter((t, i, l) => l.findIndex(x => x.icone === t.icone && x.libelle === t.libelle) === i)
                                 .map(t => <span key={t.icone + t.libelle}>{t.icone} {t.libelle.split(' (')[0]}</span>)}
                             {reperesAffiches.length > 0 && <span>|</span>}
+                            {zonesRecherche.some(z => z.traces && Object.keys(z.traces).length) && (
+                                <>
+                                    <span>🧭 Zones :</span>
+                                    {Object.entries(RESULTATS_RECHERCHE).map(([k, r]) => <span key={k} style={{ display: 'flex', alignItems: 'center', gap: 3 }}><span style={{ width: 18, height: 5, background: r.couleur, borderRadius: 3 }} />{r.libelle}</span>)}
+                                    <span style={{ display: 'flex', alignItems: 'center', gap: 3 }}><span style={{ width: 18, height: 5, background: '#6b7280', borderRadius: 3 }} />En cours</span>
+                                    <span>|</span>
+                                </>
+                            )}
                             {TOPO_ETATS_APPEL.map(et => (
                                 <span key={et.couleur} style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
                                     <span style={{ width: 18, height: 12, borderRadius: 999, border: `3px solid ${et.couleur}` }} />👥 {et.libelle}

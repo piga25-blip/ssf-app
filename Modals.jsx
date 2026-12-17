@@ -530,6 +530,10 @@ const MissionInfoModal = ({ onConfirm, onSkip, initialMissionInfo, connexion, mo
     const [delaiAlerteOccupation, setDelaiAlerteOccupation] = React.useState(
 initialMissionInfo?.delaiAlerteOccupation ? Math.round(initialMissionInfo.delaiAlerteOccupation / 60) : 10
     );
+    // Recherche en cavité labyrinthique (SSF 034) : case, phase en cours, fil disponible (facultatif)
+    const [labyActif, setLabyActif] = React.useState(!!initialMissionInfo?.labyrinthe?.actif);
+    const [labyPhase, setLabyPhase] = React.useState(initialMissionInfo?.labyrinthe?.phase || 1);
+    const [labyFil, setLabyFil] = React.useState(initialMissionInfo?.labyrinthe?.filDisponible ?? 3500);
     // Ouverte par « ✏️ Modifier » : formulaire seul (pas d'onglets, pas de liste des dossiers)
     const isModification = modification !== undefined ? !!modification : !!(initialMissionInfo?.nomCavite);
     // Onglet Rouvrir
@@ -558,7 +562,9 @@ if (!ongletChoisi.current) { ongletChoisi.current = true; if (dossiers.length > 
 if (!nomCavite.trim()) { alert('⚠️ Veuillez saisir le nom de la cavité'); return; }
 if (!commune.trim()) { alert('⚠️ Veuillez saisir la commune'); return; }
 if (!delaiAlerteOccupation || delaiAlerteOccupation < 1) { alert('⚠️ Veuillez sélectionner un délai valide'); return; }
-onConfirm({ typeSecours, nomCavite: nomCavite.trim(), commune: commune.trim(), delaiAlerteOccupation: delaiAlerteOccupation * 60 });
+const labyrinthe = labyActif ? { actif: true, phase: labyPhase, filDisponible: Number(labyFil) > 0 ? Number(labyFil) : null }
+    : (initialMissionInfo?.labyrinthe ? { ...initialMissionInfo.labyrinthe, actif: false } : null);
+onConfirm({ typeSecours, nomCavite: nomCavite.trim(), commune: commune.trim(), delaiAlerteOccupation: delaiAlerteOccupation * 60, ...(labyrinthe ? { labyrinthe } : {}) });
     };
 
     const handleRouvrir = () => {
@@ -684,6 +690,30 @@ onConfirm({ typeSecours: null, nomCavite: null, commune: null, delaiAlerteOccupa
                                 <span className="ml-1 font-semibold text-blue-600">→ {delaiAlerteOccupation}h00</span>
                             </p>
                         </div>
+                    </div>
+
+                    {/* Recherche en cavité labyrinthique (SSF 034) : ajoute l'onglet du tableau SSF 035 */}
+                    <div data-case-labyrinthe style={{ background: labyActif ? '#f5f3ff' : '#f9fafb', border: '1px solid ' + (labyActif ? '#c4b5fd' : '#e5e7eb'), borderRadius: 10, padding: '12px 14px' }}>
+                        <label style={{ display: 'flex', alignItems: 'center', gap: 10, cursor: 'pointer', fontWeight: 800, color: '#4c1d95', fontSize: 15 }}>
+                            <input type="checkbox" checked={labyActif} onChange={(e) => setLabyActif(e.target.checked)} style={{ width: 18, height: 18 }} />
+                            🧭 Recherche en cavité labyrinthique (méthode SSF 034)
+                        </label>
+                        <p style={{ fontSize: 12, color: '#4b5563', margin: '6px 0 0 28px' }}>
+                            Ajoute l'onglet « Recherche labyrinthe » (tableau SSF 035), la mission de recherche au départ des équipes et leur résultat au retour au PC. Rien ne change si la case n'est pas cochée.
+                        </p>
+                        {labyActif && (
+                            <div style={{ display: 'flex', gap: 16, margin: '10px 0 0 28px', flexWrap: 'wrap' }}>
+                                <label style={{ fontSize: 12, fontWeight: 700, color: '#374151' }}>Phase en cours<br />
+                                    <select value={labyPhase} onChange={(e) => setLabyPhase(parseInt(e.target.value))} style={{ marginTop: 4, padding: '6px 8px', border: '1px solid #c4b5fd', borderRadius: 6, fontSize: 14, background: 'white' }}>
+                                        {Object.entries(PHASES_LABYRINTHE).map(([n, l]) => <option key={n} value={n}>{n} — {l}</option>)}
+                                    </select>
+                                </label>
+                                <label style={{ fontSize: 12, fontWeight: 700, color: '#374151' }}>Fil disponible, en mètres (facultatif)<br />
+                                    <input type="number" min="0" step="100" value={labyFil === null ? '' : labyFil} onChange={(e) => setLabyFil(e.target.value === '' ? null : e.target.value)}
+                                        style={{ marginTop: 4, padding: '6px 8px', border: '1px solid #c4b5fd', borderRadius: 6, fontSize: 14, width: 140 }} />
+                                </label>
+                            </div>
+                        )}
                     </div>
 
                 </div>

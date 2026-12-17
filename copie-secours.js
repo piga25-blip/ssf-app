@@ -215,7 +215,7 @@ var sectionEquipes = function (copie, maintenant) {
 
 // ===== Le document complet =====
 // copie : extraitPartenaire (avec topo) ou extraitCRON ; options : { type: 'partenaire' | 'cron', destinataire,
-// heure (texte), maintenant (ms), mc, topos: [ids], equipes, effectifs, renforts: { quantites, delai, commentaire },
+// heure (texte), maintenant (ms), mc, topos: [ids], equipes, effectifs, recherche (tableau SSF 035), renforts: { quantites, delai, commentaire },
 // images: { idTopo: adresse }, boutonImprimer }
 var htmlCopieSecours = function (copie, options) {
     options = options || {};
@@ -237,6 +237,8 @@ var htmlCopieSecours = function (copie, options) {
     if (cron && options.renforts) corps += sectionRenforts(options.renforts);
     if (cron && options.effectifs) corps += sectionEffectifs(copie);
     if (cron && options.equipes) corps += sectionEquipes(copie, maintenant);
+    // Recherche en labyrinthe : résumé sans noms (partenaire, toujours) ou tableau SSF 035 complet (CRON, case cochée)
+    if (copie.recherche && typeof htmlRechercheLabyrinthe === 'function' && (cron ? options.recherche : options.recherche !== false)) corps += htmlRechercheLabyrinthe(copie.recherche, cron);
     if (options.mc) {
         var cats = (copie.categories || []).map(function (c) { return typeof nomCategorieMC === 'function' ? nomCategorieMC(c) : c; }).join(', ');
         corps += '<h2 class="section">📋 Main courante' + (cron ? '' : ' abrégée') + ' (' + (copie.lignes || []).length + ' ligne' + ((copie.lignes || []).length > 1 ? 's' : '') + ')</h2>'

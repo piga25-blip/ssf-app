@@ -48,7 +48,7 @@ let GestionEquipesModal = ({
 
     // Types de mission disponibles (avec mots-clés par défaut)
     const typesMissionDefaults = [
-        { id: 'Reconnaissance', nom: '🔍 Reconnaissance', keywords: ['reconnaissance', 'recon', 'explor', 'repérage'] },
+        { id: 'Reconnaissance', nom: '🔍 Reconnaissance', keywords: ['reconnaissance', 'recon', 'explor', 'repérage', 'recherche'] },
         { id: 'Brancardage', nom: '🚑 Brancardage', keywords: ['brancard', 'transport', 'évac', 'sortie'] },
         { id: 'ASV', nom: '💗 ASV', keywords: ['asv', 'assistance', 'victime', 'soin', 'secours'] },
         { id: 'Logistique', nom: '📦 Logistique', keywords: ['logistique', 'matériel', 'appro', 'ravitaillement', 'surface'] },
@@ -121,15 +121,15 @@ let GestionEquipesModal = ({
 
         const textNormalized = normalize(missionText);
         
-        // Chercher le type correspondant
-        for (const type of typesMission) {
-            for (const keyword of type.keywords) {
-                if (textNormalized.includes(normalize(keyword))) {
-                    setTypeMission(type.id);
-                    setTypeMissionSuggested(true);
-                    return;
-                }
-            }
+        // Chercher le type correspondant. « Recherche » ne l'emporte sur les autres mots-clés qu'en début de
+        // titre (« Recherche réseau Est »), pas ailleurs (« Brancardage après la recherche »)
+        const contient = (type, sauf) => type.keywords.some(k => normalize(k) !== sauf && textNormalized.includes(normalize(k)));
+        const type = (!textNormalized.trim().startsWith('recherche') && typesMission.find(t => contient(t, 'recherche')))
+            || typesMission.find(t => contient(t));
+        if (type) {
+            setTypeMission(type.id);
+            setTypeMissionSuggested(true);
+            return;
         }
 
         // Aucun type trouvé

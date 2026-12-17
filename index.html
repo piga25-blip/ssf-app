@@ -626,6 +626,7 @@
     <script type="text/babel" src="Teams.jsx"></script>
     <script type="text/babel" src="Dashboard.jsx"></script>
     <script type="text/babel" src="Topo.jsx"></script>
+    <script type="text/babel" src="Labyrinthe.jsx"></script>
     <script type="text/babel" src="GestionPointsPhone.jsx"></script>
     <script type="text/babel" src="GestionListe.jsx"></script>
     <script type="text/babel" src="Modals.jsx"></script>
@@ -659,8 +660,12 @@
             const {
                 masterSauveteursList, activeSauveteurIds, sauveteurPermanentNumbers, nextPermanentNumber,
                 teams, usedTeamNumbers, secretaires, pointsPhone, events, nextEventNumber,
-                planning, startHour, totalDays, missionInfo, clotureInfo, mcMode, mcIdentifiant, mcConfigured, mcRecopie, topos,
+                planning, startHour, totalDays, missionInfo, clotureInfo, mcMode, mcIdentifiant, mcConfigured, mcRecopie, topos, recherches,
             } = donnees;
+            // Recherche en cavité labyrinthique (SSF 034) : onglet et blocs de la main courante si la case est cochée
+            const avecLabyrinthe = labyrintheActif(missionInfo);
+            // Case décochée (sur ce poste ou un autre) pendant que l'onglet est affiché : retour à la main courante
+            React.useEffect(() => { if (activeTab === 'labyrinthe' && !avecLabyrinthe) setActiveTab('maincourante'); }, [activeTab, avecLabyrinthe]);
             const [currentSecretaire, setCurrentSecretaire] = useState(''); // Secrétaire mémorisé pour ce PC
             const [showSecretaireModal, setShowSecretaireModal] = useState(false); // Modal changement secrétaire
             // Catégories de la main courante : liste unique (extrait-partenaire.js)
@@ -925,7 +930,8 @@
                     mcMode,
                     mcIdentifiant,
                     mcConfigured,
-                    mcRecopie
+                    mcRecopie,
+                    recherches: recherches || [],
                 };
 
                 const jsonString = JSON.stringify(dataToExport, null, 2);
@@ -1203,6 +1209,8 @@
                             mcIdentifiant: data.mcIdentifiant || '',
                             mcConfigured: data.mcConfigured || false,
                             mcRecopie: data.mcRecopie || null,
+                            // Tableau SSF 035 (recherche en labyrinthe) ; absent des anciens exports
+                            recherches: data.recherches || [],
                         });
 
                         alert(`✅ Données importées avec succès !\nVersion: ${data.version || 'Inconnue'}`);
@@ -1228,6 +1236,7 @@
                         nextPermanentNumber: 1,
                         teams: [],
                         usedTeamNumbers: [],
+                        recherches: [],
                         pointsPhone: [{ lettre: 'PC', nom: 'Poste de Commandement', sousTerre: false, typePP: 'surface', ordre: 0 }],
                         secretaires: ['Secrétaire 1', 'Secrétaire 2', 'Secrétaire 3'],
                         events: [],
@@ -1253,6 +1262,7 @@
                         nextPermanentNumber: 1,
                         teams: [],
                         usedTeamNumbers: [],
+                        recherches: [],
                         pointsPhone: [{ lettre: 'PC', nom: 'Poste de Commandement', sousTerre: false, typePP: 'surface', ordre: 0 }],
                         secretaires: ['Secrétaire 1', 'Secrétaire 2', 'Secrétaire 3'],
                         events: [],
@@ -1281,6 +1291,7 @@
                     nextPermanentNumber: 1,
                     teams: [],
                     usedTeamNumbers: [], // Réinitialiser l'historique des numéros d'équipe
+                    recherches: [],
                     secretaires: ['Secrétaire 1', 'Secrétaire 2', 'Secrétaire 3'],
                     events: [],
                     nextEventNumber: 1,
@@ -1549,6 +1560,7 @@
                                         </span>
                                         <span className="text-gray-700">— {missionInfo.nomCavite}</span>
                                         {missionInfo.commune && <span className="text-gray-500">({missionInfo.commune})</span>}
+                                        {avecLabyrinthe && <span data-badge-labyrinthe style={{background:'#4c1d95',color:'white',borderRadius:6,padding:'1px 8px',fontWeight:700,fontSize:12}} title="Recherche en cavité labyrinthique (méthode SSF 034)">🧭 Phase {(missionInfo.labyrinthe.phase || 1)} : {PHASES_LABYRINTHE[missionInfo.labyrinthe.phase || 1]}</span>}
                                         {!clotureInfo && PILOTE && (
                                             <button
                                                 onClick={() => { setModifInfosSecours(true); setShowMissionInfoModal(true); }}
@@ -1647,6 +1659,15 @@
                                 >
                                     🗺️ Topo
                                 </button>
+                                {avecLabyrinthe && (
+                                    <button
+                                        onClick={() => setActiveTab('labyrinthe')}
+                                        data-onglet-bouton-labyrinthe
+                                        className={`tab-button ${activeTab === 'labyrinthe' ? 'active' : ''}`}
+                                    >
+                                        🧭 Recherche labyrinthe
+                                    </button>
+                                )}
                                 <button 
                                     onClick={() => setActiveTab('synthese')}
                                     className={`tab-button ${activeTab === 'synthese' ? 'active' : ''}`}
@@ -1834,6 +1855,7 @@
                                         events={events}
                                         topos={topos || []}
                                         missionInfo={missionInfo}
+                                        recherches={recherches || []}
                                         clotureInfo={clotureInfo}
                                         roleConnexion={connexion.role}
                                         actions={actions}
@@ -1947,6 +1969,18 @@
                                         planning={planning}
                                         startHour={startHour}
                                         totalDays={totalDays}
+                                        recherches={avecLabyrinthe ? (recherches || []) : null}
+                                    />
+                                ) : activeTab === 'labyrinthe' && avecLabyrinthe ? (
+                                    <RechercheLabyrintheTab
+                                        recherches={recherches || []}
+                                        missionInfo={missionInfo}
+                                        teams={teams}
+                                        masterSauveteursList={masterSauveteursList}
+                                        actions={actions}
+                                        estPrincipal={connexion.role === 'principal'}
+                                        peutSaisir={connexion.role === 'principal' || connexion.role === 'saisie'}
+                                        clotureInfo={clotureInfo}
                                     />
                                 ) : activeTab === 'progression' ? (
                                     <ProgressionTab

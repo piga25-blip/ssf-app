@@ -431,8 +431,8 @@ let HistoriqueCorrections = ({ event }) => {
 // partent en direct vers les postes partenaires du réseau (code partenaire, fenêtre « 🌐 Mode réseau »).
 // Document : main courante abrégée et/ou topos choisies (demande du 09/12/2026), imprimé ou enregistré
 // dans un fichier à envoyer (copie-secours.js).
-const PartagePartenairesModal = ({ events, pointsPhone, missionInfo, clotureInfo, topos = [], teams = [], actions, peutRegler, onClose }) => {
-    const etat = { events, pointsPhone, missionInfo, clotureInfo, topos, teams };
+const PartagePartenairesModal = ({ events, pointsPhone, missionInfo, clotureInfo, topos = [], teams = [], recherches = [], actions, peutRegler, onClose }) => {
+    const etat = { events, pointsPhone, missionInfo, clotureInfo, topos, teams, recherches };
     const cochees = categoriesPartagees(etat);
     const extrait = extraitPartenaire(etat);
     const [destinataire, setDestinataire] = React.useState(() => { try { return localStorage.getItem('ssf_destinataire_partenaire') || ''; } catch (e) { return ''; } });
@@ -546,6 +546,9 @@ const CopieCRONModal = ({ etat, onClose }) => {
     const [toposChoisies, setToposChoisies] = React.useState(() => topos.map(t => t.id));
     const [avecEquipes, setAvecEquipes] = React.useState(true);
     const [avecEffectifs, setAvecEffectifs] = React.useState(true);
+    // Recherche en cavité labyrinthique : tableau SSF 035 complet (case cochée par défaut si la recherche est active)
+    const avecLaby = labyrintheActif(etat.missionInfo);
+    const [avecRecherche, setAvecRecherche] = React.useState(true);
     const [quantites, setQuantites] = React.useState({});
     const [delai, setDelai] = React.useState('');
     const [commentaire, setCommentaire] = React.useState('');
@@ -557,7 +560,7 @@ const CopieCRONModal = ({ etat, onClose }) => {
         const copie = extraitCRON(etat, { categories: categories.length === CATEGORIES_MC.length ? null : categories });
         setMessage(action === 'fichier' ? '⏳ Préparation du fichier…' : '');
         produireCopieSecours(copie, { type: 'cron', destinataire: destinataire.trim(), mc: avecMC, topos: toposChoisies, equipes: avecEquipes,
-            effectifs: avecEffectifs, renforts: { quantites, delai: delai.trim(), commentaire: commentaire.trim() } }, action)
+            effectifs: avecEffectifs, recherche: avecLaby && avecRecherche, renforts: { quantites, delai: delai.trim(), commentaire: commentaire.trim() } }, action)
             .then(r => setMessage(r ? `✅ Fichier « ${r.nom} » enregistré (${Math.max(1, Math.round(r.taille / 1024))} Ko) : à joindre à un mail, WhatsApp…` : ''))
             .catch(e => setMessage('⚠️ ' + e.message));
     };
@@ -603,6 +606,7 @@ const CopieCRONModal = ({ etat, onClose }) => {
                             {caseACocher(avecEffectifs, () => setAvecEffectifs(!avecEffectifs), '👥 Effectifs (sauveteurs sur site, fonctions, activité)')}
                             {caseACocher(avecEquipes, () => setAvecEquipes(!avecEquipes), '🧗 Équipes et leurs membres')}
                             {caseACocher(avecMC, () => setAvecMC(!avecMC), '📋 Main courante')}
+                            {avecLaby && caseACocher(avecRecherche, () => setAvecRecherche(!avecRecherche), '🧭 Tableau SSF 035 (recherche en labyrinthe)', { 'data-recherche-cron': '1' })}
                         </div>
                         {avecMC && (
                             <div className="flex flex-wrap gap-1 mt-2 ml-4">
@@ -647,7 +651,7 @@ let MainCouranteTab = ({
     isDraggingAlert, setIsDraggingAlert, dragStartPos, setDragStartPos,
     showGestionPointsPhone, setShowGestionPointsPhone,
     planning, startHour, totalDays, activeSauveteurIds,
-    modalRepos, setModalRepos, topos = []
+    modalRepos, setModalRepos, topos = [], recherches = []
 }) => {
     // Civière (onglet Topo) : l'équipe de la ligne la prend, y installe la victime ou la pose
     const civieresMC = civieresDuSecours(topos);
@@ -1309,6 +1313,27 @@ let MainCouranteTab = ({
         return { lettre, valeur, heure: isNaN(d) ? '' : d.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }) };
     }, [formData.equipe, events, pointsPhone]);
 
+    // ===== Recherche en cavité labyrinthique (SSF 034 / 035) =====
+    // Départ PC sous terre : mission de recherche de l'équipe (nouvelle ligne du tableau SSF 035) ;
+    // Retour PC d'une équipe en recherche : résultat, observations, fil posé
+    const [missionRechMC, setMissionRechMC] = useState({ type: null, zone: '', precedente: '' });
+    const [saisieRechMC, setResultatRechMC] = useState({ resultat: null, observations: null, fil: null }); // null : pas touché
+    const avecLabyMC = labyrintheActif(missionInfo) && !mcRecopie;
+    const phaseLabyMC = (avecLabyMC && missionInfo.labyrinthe.phase) || 1;
+    const typeRechParDefaut = phaseLabyMC === 2 ? 'maillage' : phaseLabyMC === 3 ? 'approfondie' : phaseLabyMC === 4 ? 'double'
+        : (recherches.length === 0 ? 'axe' : 'rapide');
+    const typeRechMC = missionRechMC.type === null ? typeRechParDefaut : missionRechMC.type;
+    const afficherMissionRechMC = avecLabyMC && !!formData.departDuPC && !!formData.equipe && (formData.lieuDepart || 'souterre') === 'souterre';
+    const ligneRechEnCoursMC = avecLabyMC && formData.equipe ? rechercheEnCours(recherches, formData.equipe) : null;
+    // Résultat déjà annoncé par téléphone (onglet Recherche labyrinthe) : repris tant qu'il n'est pas changé ici
+    const resultatRechMC = {
+        resultat: saisieRechMC.resultat || (ligneRechEnCoursMC && ligneRechEnCoursMC.resultat) || null,
+        observations: saisieRechMC.observations !== null ? saisieRechMC.observations : ((ligneRechEnCoursMC && ligneRechEnCoursMC.observations) || ''),
+        fil: saisieRechMC.fil !== null ? saisieRechMC.fil : (ligneRechEnCoursMC && ligneRechEnCoursMC.fil ? String(ligneRechEnCoursMC.fil) : ''),
+    };
+    // Retour au PC, ou sortie de la cavité « 🏠 Sort — rentre au PC » au point phone de l'entrée
+    const afficherResultatRechMC = avecLabyMC && (!!formData.retourPC || formData.sensEntree === 'retourPC') && !!ligneRechEnCoursMC;
+
     // ===== Civière de la ligne (demande du 04/12/2026) =====
     // Les champs de la civière s'affichent quand la ligne en parle (civière, victime, brancard…), quand l'équipe
     // porte une civière, quand elle est de type ASV ou Brancardage, ou quand ses membres sont en Brancardage
@@ -1423,6 +1448,29 @@ let MainCouranteTab = ({
             const texteD = texteDemontage(typeof ppD === 'object' && ppD ? ppD : { lettre: lettreLigne, nom: '' }, demontage.demonte, formData.equipe);
             messageComplet = messageComplet ? messageComplet + '\n' + texteD : texteD;
         }
+        // Recherche en labyrinthe : mission au départ, résultat au retour (tableau SSF 035 mis à jour après l'enregistrement)
+        let rechercheDepart = null, rechercheRetour = null;
+        if (afficherMissionRechMC && typeRechMC) {
+            const equipeRech = teams.find(t => t.name === formData.equipe && t.status !== 'dissolved');
+            rechercheDepart = {
+                id: nouvelId(), equipe: formData.equipe, membres: membresDeLEquipe(teams, formData.equipe), chef: chefDeLEquipe(teams, masterSauveteursList, formData.equipe),
+                type: typeRechMC, zone: (missionRechMC.zone || '').trim(), precedente: missionRechMC.precedente || null,
+                consignes: equipeRech ? (equipeRech.ordreMission || equipeRech.mission || '') : '',
+                depart: (horairePapier || new Date()).toISOString(),
+            };
+            const numeroPrevu = recherches.reduce((m, l) => Math.max(m, l.numero || 0), 0) + 1;
+            const texteR = texteDepartRecherche({ ...rechercheDepart, numero: numeroPrevu });
+            messageComplet = messageComplet ? messageComplet + '\n' + texteR : texteR;
+        }
+        if (afficherResultatRechMC) {
+            rechercheRetour = {
+                id: ligneRechEnCoursMC.id,
+                champs: { retour: (horairePapier || new Date()).toISOString(), resultat: resultatRechMC.resultat || null,
+                    observations: (resultatRechMC.observations || '').trim(), fil: Number(resultatRechMC.fil) > 0 ? Number(resultatRechMC.fil) : ligneRechEnCoursMC.fil },
+            };
+            const texteR = texteRetourRecherche(ligneRechEnCoursMC, resultatRechMC.resultat, (resultatRechMC.observations || '').trim(), resultatRechMC.fil);
+            messageComplet = messageComplet ? messageComplet + '\n' + texteR : texteR;
+        }
         if (formData.expediteur || formData.destinataire) {
             const prefix = (formData.expediteur ? 'Message de : ' + formData.expediteur : '') + 
                            (formData.destinataire ? ' pour ' + formData.destinataire : '');
@@ -1434,7 +1482,8 @@ let MainCouranteTab = ({
             isoTimestamp: (horairePapier || new Date()).toISOString(),
             secretaire: mcRecopie ? mcRecopie.auteur : formData.secretaire,
             dateHeure: (horairePapier || new Date()).toLocaleString('fr-FR'),
-            messageImportant: formData.messageImportant,
+            // Victime localisée par une équipe de recherche : ligne importante
+            messageImportant: formData.messageImportant || !!(rechercheRetour && rechercheRetour.champs.resultat === 'victime'),
             categorie: formData.categorie,
             fichier: formData.fichier,
             evenement: messageComplet,
@@ -1467,6 +1516,10 @@ let MainCouranteTab = ({
 
         // Ligne non envoyée (poste hors ligne ou sans droit de saisie) : le formulaire est gardé
         if (actions.ajouterLigneMC(newEvent) === false) return;
+        if (rechercheDepart) actions.ajouterRecherche(rechercheDepart);
+        if (rechercheRetour) actions.modifierRecherche(rechercheRetour.id, rechercheRetour.champs);
+        setMissionRechMC({ type: null, zone: '', precedente: '' });
+        setResultatRechMC({ resultat: null, observations: null, fil: null });
         if (civiereChoisie || nouvelleCiviere) appliquerChoixCiviere(actions, civiereChoisie, civiereMC.choix, formData.equipe, lettreCiviere, { sansLigneMC: true, topos });
         setAlerteBrancIgnoree('');
         if (demontage) actions.demonterPointPhone(lettreLigne, demontage.demonte, formData.equipe, { sansLigneMC: true });
@@ -2477,6 +2530,19 @@ let MainCouranteTab = ({
                         })()}
                     </div>
                 </div>
+                {/* Recherche en cavité labyrinthique : mission au départ, résultat au retour (tableau SSF 035) */}
+                {afficherMissionRechMC && (
+                    <div>
+                        <MissionRechercheMC valeur={{ type: typeRechMC, zone: missionRechMC.zone, precedente: missionRechMC.precedente }}
+                            setValeur={(v) => setMissionRechMC({ type: v.type, zone: v.zone, precedente: v.precedente })}
+                            recherches={recherches} phase={phaseLabyMC} equipe={formData.equipe} teams={teams} masterSauveteursList={masterSauveteursList} />
+                    </div>
+                )}
+                {afficherResultatRechMC && (
+                    <div>
+                        <ResultatRechercheMC ligne={ligneRechEnCoursMC} valeur={resultatRechMC} setValeur={setResultatRechMC} />
+                    </div>
+                )}
 
                 {/* Modal sélection membres pour mise à jour planning */}
     {modalSelectionMembres && (
@@ -2881,11 +2947,11 @@ let MainCouranteTab = ({
 
             {/* Modal d'édition d'événement */}
             {showPartage && (
-                <PartagePartenairesModal events={events} pointsPhone={pointsPhone} missionInfo={missionInfo} clotureInfo={clotureInfo} topos={topos} teams={teams}
+                <PartagePartenairesModal events={events} pointsPhone={pointsPhone} missionInfo={missionInfo} clotureInfo={clotureInfo} topos={topos} teams={teams} recherches={recherches}
                     actions={actions} peutRegler={roleConnexion === 'principal'} onClose={() => setShowPartage(false)} />
             )}
             {showCopieCRON && (
-                <CopieCRONModal etat={{ events, pointsPhone, missionInfo, clotureInfo, topos, teams, masterSauveteursList, activeSauveteurIds, planning, startHour }}
+                <CopieCRONModal etat={{ events, pointsPhone, missionInfo, clotureInfo, topos, teams, masterSauveteursList, activeSauveteurIds, planning, startHour, recherches }}
                     onClose={() => setShowCopieCRON(false)} />
             )}
             {editingEvent && (

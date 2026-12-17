@@ -1,12 +1,13 @@
 # Projets en étude
 
 Deux projets ont été étudiés le 15/12/2026 à partir des imprimés nationaux du SSF (mallette du CTDS).
-**Rien n'est codé** : chacun attend la relecture des spécialistes concernés.
+Le programme plongée attend la relecture du responsable plongée (rien n'est codé). La recherche en
+cavité labyrinthique est **codée depuis le 17/12/2026**, pas encore publiée.
 
 | Projet | Imprimés | Solution proposée | Où en est-on |
 | --- | --- | --- | --- |
 | Programme plongée | SSF 079, 086, 087, 088, 090 (et 092) | Programme **séparé** « SSF Plongée », aucune modification de l'application actuelle | Plan validé par l'utilisateur, transmis au responsable plongée |
-| Recherche en cavité labyrinthique | SSF 034, 035 (et étiquettes 036 à 039) | **Ajout léger** dans l'application actuelle, visible seulement si une case est cochée | Proposition à faire relire |
+| Recherche en cavité labyrinthique | SSF 034, 035 (et étiquettes 036 à 039) | **Ajout léger** dans l'application actuelle, visible seulement si une case est cochée | Maquettes validées par l'utilisateur, **codé le 17/12/2026** (à publier) |
 
 Les deux propositions détaillées sont des documents en ligne, à relire et à commenter :
 
@@ -85,6 +86,50 @@ principal.
 **Pas proposé** : dessiner les fils posés sur la topo (la SSF 034 le juge « utopique et inutile »).
 
 **Conséquence** : une nouvelle version de l'application (tests, scénario de formation, film, notice).
+
+### Réalisation (17/12/2026)
+
+Maquettes validées par l'utilisateur (`docs/maquettes-labyrinthe/`, données fictives), puis codé :
+
+- **Données** (`donnees.js`) : réglage `missionInfo.labyrinthe = { actif, phase, filDisponible }` ;
+  donnée partagée `recherches` (une ligne du tableau SSF 035 par départ d'équipe), enregistrée dans
+  `equipes.json` ; actions `RECHERCHES/AJOUTER` et `RECHERCHES/MODIFIER` (permises aux postes de saisie)
+  et `RECHERCHES/SUPPRIMER` (poste principal). Se déduisent sans être enregistrés : équipes suivantes,
+  double vérification faite, ligne traitée, aides (`tableauRecherches`, `aidesRecherche`).
+- **Infos du secours** (`Modals.jsx`) : case « 🧭 Recherche en cavité labyrinthique (méthode SSF 034) »,
+  phase en cours, fil disponible. Sans la case, rien ne change.
+- **Main courante** (`Events.jsx`) : « 🚀 Départ PC » sous terre → bloc « Mission de recherche » (type
+  proposé selon la phase, zone, zone reprise) ; « 🏠 Retour PC » ou « Sort — rentre au PC » d'une
+  équipe en recherche → bloc « Résultat » (rien trouvé / non terminée / victime localisée, observations,
+  fil). Texte ajouté à la ligne ; victime localisée = ligne importante.
+- **Onglet « 🧭 Recherche labyrinthe »** (`Labyrinthe.jsx`) : tableau SSF 035, aides au PC (zones à
+  réengager, espacement de 5 min, vérificateur différent, équipes depuis plus d'1 h, victime), bilan
+  et fil posé, changement de phase, ajout et correction de lignes, impression de la SSF 035 et des
+  étiquettes 036 / 038 (blanches) ou 037 / 039 (jaunes, phases 3 et 4). Badge de la phase dans l'en-tête.
+- **Corrections après l'exercice de Fontvieille** (17/12/2026, `Exercice Fontvieille/`) :
+  - Topo : pendant un tracé ou un placement, les pastilles laissent passer les clics.
+  - Résultat annoncé par téléphone : il se saisit dans l'onglet sans heure de retour (« équipe encore
+    sous terre ») et se retrouve rempli au « 🏠 Retour PC ».
+  - Vérification : l'application compare les personnes (champ `membres` de la ligne, composition au
+    départ), pas seulement le numéro d'équipe ; alerte dès le choix de la zone, puis dans les aides.
+  - Équipes : le mot « recherche » dans le titre propose le type « 🔍 Reconnaissance ».
+- Export et import complets, remises à zéro : le tableau suit.
+- **Partage** (choix de l'utilisateur, 17/12/2026) : le partenaire voit un **résumé sans noms** (phase,
+  bilan, victime localisée, liste des zones avec leur état ; ni chef, ni observations, ni consignes),
+  dans sa page en direct et dans la copie imprimée ou envoyée (`resumeRecherche`, `htmlRechercheLabyrinthe`
+  dans `extrait-partenaire.js`). La copie CRON a une case « 🧭 Tableau SSF 035 », cochée par défaut :
+  tableau complet avec chefs, observations, équipes précédentes et suivantes, fil.
+- **Topo** (choix de l'utilisateur : le trait) : barre « 🧭 Zones de recherche » dans l'onglet Topo ;
+  on choisit la ligne du tableau, puis on clique le long de la galerie parcourue (↶ dernier point,
+  ✓ Terminer, Échap). Le trait est enregistré avec la ligne (`traces : { idTopo: [{x, y}] }`) et prend
+  la couleur du résultat (bleu, rouge, vert ; gris en cours), avec le numéro de la ligne au départ.
+  Postes principal et de saisie. Les traits ne sont pas montrés aux partenaires (résumé seulement).
+- **Tests** : `tests/verif-labyrinthe.js` (données et partage, 46 contrôles) et `tests/verif-labyrinthe-ecran.js`
+  (application : main courante, onglet, topo, copie CRON ; 29 contrôles, captures `tests/sortie/labyrinthe-*.png`),
+  ajoutés à `npm test`.
+
+Reste à faire avant publication : scénario de formation, film, notice ; le rapport de fin de secours
+ne reprend pas encore le tableau SSF 035 (il s'imprime depuis l'onglet).
 
 ## 3. Où sont les imprimés
 

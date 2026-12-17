@@ -21,6 +21,7 @@ const CLES_DONNEES = [
     'missionInfo', 'clotureInfo',
     'mcMode', 'mcIdentifiant', 'mcConfigured', 'mcRecopie',
     'topos',
+    'recherches',
 ];
 
 // Actions permises aux postes de saisie (autres postes du réseau, quand le poste principal autorise
@@ -42,6 +43,8 @@ const ACTIONS_SAISIE_DISTANTE = [
     'TOPOS/MODIFIER_REPERE', 'TOPOS/AJOUTER_REPERE',
     // Planning (lot 3)
     'PLANNING/AFFECTER', 'PLANNING/RECOPIER', 'PLANNING/COMBLER_CRENEAUX',
+    // Recherche en cavité labyrinthique (SSF 034 / 035) : départ et retour des équipes de recherche
+    'RECHERCHES/AJOUTER', 'RECHERCHES/MODIFIER',
 ];
 
 const POINT_PHONE_PC = { lettre: 'PC', nom: 'Poste de Commandement', sousTerre: false, typePP: 'surface', ordre: 0 };
@@ -72,6 +75,9 @@ const etatInitialDonnees = (startHour) => ({
     // fichier : image enregistrée par le serveur (dossier « topos » des données de l'application) ;
     // positions : { lettre du point phone: { x, y } }, x et y entre 0 et 1 (fraction de l'image)
     topos: [],
+    // Recherche en cavité labyrinthique (SSF 034), lignes du tableau SSF 035 : voir « RECHERCHE EN
+    // CAVITÉ LABYRINTHIQUE » plus bas. Utilisé seulement si missionInfo.labyrinthe.actif.
+    recherches: [],
 });
 
 // ---------- Numéros de main courante (lot 2) ----------
@@ -134,6 +140,140 @@ const rangerRecopie = (etat) => {
         .sort((a, b) => (Date.parse(a.isoTimestamp) || 0) - (Date.parse(b.isoTimestamp) || 0))
         .map((e, i) => ({ ...e, numero: formaterNumeroMC(etat, i + 1) }));
     return { ...etat, events, nextEventNumber: events.length + 1 };
+};
+
+// ---------- Recherche en cavité labyrinthique (SSF 034 et 035) ----------
+// Réglage dans les infos du secours : missionInfo.labyrinthe = { actif, phase (1 à 4), filDisponible (m) }.
+// Une ligne du tableau SSF 035 par départ d'équipe en recherche (etat.recherches) :
+//   { id, numero, equipe (nom), membres (ids au départ), chef, type (TYPES_RECHERCHE), zone, consignes, depart (ISO),
+//     retour (ISO ou null), resultat (null, 'rien', 'nonTerminee', 'victime' ; il peut être connu avant
+//     le retour, annoncé par téléphone), observations,
+//     fil (mètres ou null), precedente (id de la ligne dont l'équipe reprend la zone, ou null) }
+// Ce qui se déduit n'est pas enregistré : équipes suivantes, double vérification faite, ligne traitée.
+const PHASES_LABYRINTHE = {
+    1: 'Recherche rapide',
+    2: 'Vérification du maillage',
+    3: 'Recherche approfondie',
+    4: 'Double vérification approfondie',
+};
+// ra : R (rapide, étiquettes blanches SSF 036 / 038) ou A (approfondie, étiquettes jaunes SSF 037 / 039)
+// verifie : l'équipe vérifie la zone d'une autre (double vérification)
+const TYPES_RECHERCHE = {
+    axe: { libelle: "Pose de l'axe principal", ra: 'R', phase: 1 },
+    rapide: { libelle: 'Recherche rapide', ra: 'R', phase: 1 },
+    maillage: { libelle: 'Vérification du maillage', ra: 'R', phase: 2, verifie: true },
+    approfondie: { libelle: 'Recherche approfondie', ra: 'A', phase: 3 },
+    double: { libelle: 'Double vérification approfondie', ra: 'A', phase: 4, verifie: true },
+    coherence: { libelle: 'Vérification de la cohérence', ra: 'R', phase: 0 },
+};
+const RESULTATS_RECHERCHE = {
+    rien: { libelle: 'Rien trouvé', couleur: '#2563eb', pastille: '🔵' },
+    nonTerminee: { libelle: 'Non terminée', couleur: '#dc2626', pastille: '🔴' },
+    victime: { libelle: 'Victime localisée', couleur: '#16a34a', pastille: '🟢' },
+};
+const labyrintheActif = (missionInfo) => !!(missionInfo && missionInfo.labyrinthe && missionInfo.labyrinthe.actif);
+
+// Tableau SSF 035 calculé : chaque ligne avec ses équipes suivantes, la double vérification et
+// « ligne traitée » (recherche aboutie, par l'équipe ou par les suivantes sur la zone)
+const tableauRecherches = (recherches) => {
+    const lignes = [...(recherches || [])].sort((a, b) => (a.numero || 0) - (b.numero || 0));
+    const parId = {};
+    lignes.forEach(l => { parId[l.id] = l; });
+    const suivantes = (l) => lignes.filter(x => x.precedente === l.id);
+    const traitee = (l, vues = {}) => {
+        if (vues[l.id]) return false;
+        vues[l.id] = true;
+        if (l.resultat === 'rien' || l.resultat === 'victime') return true;
+        return suivantes(l).some(x => traitee(x, vues));
+    };
+    return lignes.map(l => ({
+        ...l,
+        ra: (TYPES_RECHERCHE[l.type] || TYPES_RECHERCHE.rapide).ra,
+        precedenteLigne: l.precedente ? parId[l.precedente] || null : null,
+        suivantes: suivantes(l),
+        doubleVerification: suivantes(l).some(x => (TYPES_RECHERCHE[x.type] || {}).verifie && x.resultat === 'rien'),
+        traitee: traitee(l),
+        enCours: !l.retour,
+    }));
+};
+
+// Membres d'une équipe de recherche : ceux du départ, sinon (anciennes lignes) ceux de l'équipe du même nom
+const membresRecherche = (ligne, teams) => {
+    if (ligne && Array.isArray(ligne.membres)) return ligne.membres;
+    const equipe = ligne ? (teams || []).find(t => t.name === ligne.equipe && t.status !== 'dissolved') || (teams || []).find(t => t.name === ligne.equipe) : null;
+    return (equipe && equipe.members) || [];
+};
+// Sauveteurs (ids) qui vérifieraient une zone qu'ils ont eux-mêmes fouillée, même dans une autre équipe
+const verificateursDejaPasses = (verification, fouille, teams) => {
+    const deja = membresRecherche(fouille, teams);
+    return membresRecherche(verification, teams).filter(id => deja.includes(id));
+};
+
+// Aides au PC (méthode SSF 034) : zones à réengager, espacement des départs, vérificateur différent,
+// équipes en recherche depuis plus d'une heure, bilan. maintenant : Date ; teams : équipes (composition des
+// anciennes lignes)
+const aidesRecherche = (recherches, maintenant, teams) => {
+    const t = tableauRecherches(recherches);
+    const ms = (iso) => Date.parse(iso) || 0;
+    // Zone à réengager : dernière ligne de la zone, non terminée (aucune équipe ne l'a reprise)
+    const aReengager = t.filter(l => l.resultat === 'nonTerminee' && l.suivantes.length === 0);
+    const departs = t.map(l => ms(l.depart)).filter(Boolean).sort((a, b) => b - a);
+    const dernierDepart = departs[0] || null;
+    const prochainDepart = dernierDepart ? dernierDepart + 5 * 60000 : null;
+    // Vérificateurs : une zone se vérifie par d'autres personnes que celles qui l'ont fouillée (dejaPasses : ids)
+    const memeVerificateur = t.filter(l => (TYPES_RECHERCHE[l.type] || {}).verifie && l.precedenteLigne)
+        .map(l => ({ ...l, dejaPasses: verificateursDejaPasses(l, l.precedenteLigne, teams) }))
+        .filter(l => l.dejaPasses.length > 0 || l.precedenteLigne.equipe === l.equipe);
+    const longues = t.filter(l => l.enCours && ms(l.depart) && maintenant - ms(l.depart) > 3600000);
+    const fil = t.reduce((s, l) => s + (Number(l.fil) || 0), 0);
+    return {
+        tableau: t, aReengager, prochainDepart: prochainDepart && prochainDepart > maintenant ? prochainDepart : null, dernierDepart,
+        memeVerificateur, longues, fil,
+        bilan: {
+            engagees: t.length,
+            rien: t.filter(l => l.resultat === 'rien').length,
+            nonTerminee: t.filter(l => l.resultat === 'nonTerminee').length,
+            victime: t.filter(l => l.resultat === 'victime').length,
+            enCours: t.filter(l => l.enCours).length,
+        },
+    };
+};
+
+// Ligne de recherche encore en cours d'une équipe (la plus récente)
+const rechercheEnCours = (recherches, equipe) => [...(recherches || [])]
+    .filter(l => l.equipe === equipe && !l.retour)
+    .sort((a, b) => (b.numero || 0) - (a.numero || 0))[0] || null;
+
+// Texte de main courante du départ et du retour d'une équipe de recherche
+const texteDepartRecherche = (l) => `🧭 Recherche n° ${l.numero || '?'} — ${(TYPES_RECHERCHE[l.type] || TYPES_RECHERCHE.rapide).libelle}${l.zone ? ' — zone « ' + l.zone + ' »' : ''}`;
+const texteRetourRecherche = (l, resultat, observations, fil) => {
+    const r = RESULTATS_RECHERCHE[resultat];
+    return `🧭 Recherche n° ${l.numero || '?'}${l.zone ? ' (zone « ' + l.zone + ' »)' : ''} : ${r ? r.pastille + ' ' + r.libelle.toUpperCase() : 'résultat non indiqué'}`
+        + (observations ? `\nObservations : ${observations}` : '') + (Number(fil) > 0 ? `\nFil posé : ${Number(fil)} m` : '');
+};
+
+// Résumé de la recherche pour le partage (17/12/2026) : null si la case n'est pas cochée.
+// interne = false (partenaire) : ni chef d'équipe, ni observations, ni consignes (jamais de nom de sauveteur) ;
+// interne = true (copie CRON) : tableau SSF 035 complet.
+const resumeRecherche = (etat, interne) => {
+    if (!labyrintheActif(etat && etat.missionInfo)) return null;
+    const laby = etat.missionInfo.labyrinthe;
+    const phase = laby.phase || 1;
+    const aides = aidesRecherche(etat.recherches || [], Date.now());
+    return {
+        phase, phaseLibelle: PHASES_LABYRINTHE[phase] || '',
+        bilan: aides.bilan, fil: aides.fil, filDisponible: laby.filDisponible || null,
+        aReengager: aides.aReengager.map(l => l.numero),
+        zones: aides.tableau.map(l => ({
+            numero: l.numero, equipe: l.equipe, zone: l.zone || '', type: (TYPES_RECHERCHE[l.type] || TYPES_RECHERCHE.rapide).libelle, ra: l.ra,
+            etat: l.resultat || (l.retour ? 'nonIndique' : 'enCours'), traitee: l.traitee, depart: l.depart || '', retour: l.retour || '',
+            ...(interne ? {
+                chef: l.chef || '', consignes: l.consignes || '', observations: l.observations || '', fil: l.fil || null,
+                precedente: l.precedenteLigne ? l.precedenteLigne.numero : null, suivantes: l.suivantes.map(x => x.numero),
+                doubleVerification: l.doubleVerification,
+            } : {}),
+        })),
+    };
 };
 
 // ---------- Partage avec les partenaires (PC pompiers…) ----------
@@ -211,6 +351,8 @@ const extraitPartenaire = (etat) => {
         clotureIso: etat.clotureInfo ? etat.clotureInfo.isoTimestamp || '' : '',
         categories: categoriesPartagees(etat),
         topo: topoPartagee(etat) ? topoPartenaire(etat) : null,
+        // Recherche en cavité labyrinthique : résumé sans noms (null si la case n'est pas cochée)
+        recherche: resumeRecherche(etat, false),
         lignes: (etat.events || []).filter(e => ligneTransmise(etat, e)).map(e => ({
             id: e.id,
             numero: e.numero || '',
@@ -281,6 +423,8 @@ const extraitCRON = (etat, options = {}) => {
             return { nom: s.name || id, ssf: s.SSF || '', fonctions: s.role || '', activite: activite(id), equipe: eq ? eq.name : '' };
         }).sort((a, b) => a.nom.localeCompare(b.nom)),
         topo,
+        // Recherche en cavité labyrinthique : tableau SSF 035 complet (null si la case n'est pas cochée)
+        recherche: resumeRecherche(etat, true),
     };
 };
 const CATEGORIES_TOUTES = ['secours', 'logistique', 'communication', 'equipe', 'progression', 'intendance', 'incident', 'administratif', 'personnel', 'autre'];
@@ -1067,6 +1211,37 @@ const ACTIONS_DONNEES = {
         return { ...etat, teams: teams2, events: [...etat.events, ...evenements] };
     },
 
+    // ===== Recherche en cavité labyrinthique (SSF 035) =====
+
+    // Nouvelle ligne (départ d'une équipe en recherche) : numéro suivant attribué ici
+    'RECHERCHES/AJOUTER'(etat, { ligne }) {
+        if (!ligne || !ligne.id || !ligne.equipe) refuser('Ligne de recherche incomplète');
+        const recherches = etat.recherches || [];
+        if (recherches.some(l => l.id === ligne.id)) return etat;
+        if (ligne.precedente && !recherches.some(l => l.id === ligne.precedente)) refuser('La zone reprise n’existe plus dans le tableau (supprimée sur un autre poste ?).');
+        const numero = recherches.reduce((m, l) => Math.max(m, l.numero || 0), 0) + 1;
+        return { ...etat, recherches: [...recherches, {
+            type: 'rapide', zone: '', consignes: '', chef: '', retour: null, resultat: null, observations: '', fil: null, precedente: null,
+            ...ligne, numero,
+        }] };
+    },
+
+    // Retour, résultat, observations, correction d'une ligne (le numéro ne change pas)
+    'RECHERCHES/MODIFIER'(etat, { id, champs }) {
+        const recherches = etat.recherches || [];
+        if (!recherches.some(l => l.id === id)) refuser('Cette ligne de recherche n’existe plus (supprimée sur un autre poste ?).');
+        const { numero, id: _id, ...autorises } = champs || {};
+        if (autorises.precedente === id) refuser('Une ligne ne peut pas reprendre sa propre zone.');
+        return { ...etat, recherches: recherches.map(l => l.id === id ? { ...l, ...autorises } : l) };
+    },
+
+    // Suppression d'une ligne saisie par erreur (poste principal) : les lignes qui reprenaient sa zone n'ont plus de précédente
+    'RECHERCHES/SUPPRIMER'(etat, { id }) {
+        const recherches = etat.recherches || [];
+        if (!recherches.some(l => l.id === id)) return etat;
+        return { ...etat, recherches: recherches.filter(l => l.id !== id).map(l => l.precedente === id ? { ...l, precedente: null } : l) };
+    },
+
     // ===== Dossier =====
 
     // Chargement d'un dossier (ouverture, réouverture, import complet, restauration d'une
@@ -1236,6 +1411,10 @@ const creerActionsDonnees = (dispatch) => {
         deplacerMembre: (idOrigine, idDestination, idMembre, horodatage, evenement, evenementDissolution = null) => dispatch({ type: 'EQUIPES/DEPLACER_MEMBRE', idOrigine, idDestination, idMembre, horodatage, evenement, evenementDissolution }),
         reordonnerMembres: (id, membres, changementChef, horodatage, evenement) => dispatch({ type: 'EQUIPES/REORDONNER_MEMBRES', id, membres, changementChef, horodatage, evenement }),
         scinderEquipe: (idSource, nouvelleEquipe, evenements) => dispatch({ type: 'EQUIPES/SCINDER', idSource, nouvelleEquipe, evenements }),
+        // Recherche en cavité labyrinthique (tableau SSF 035)
+        ajouterRecherche: (ligne) => dispatch({ type: 'RECHERCHES/AJOUTER', ligne: { ...ligne, id: ligne.id || nouvelId() } }),
+        modifierRecherche: (id, champs) => dispatch({ type: 'RECHERCHES/MODIFIER', id, champs }),
+        supprimerRecherche: (id) => dispatch({ type: 'RECHERCHES/SUPPRIMER', id }),
         // Dossier (les lignes de main courante chargées reçoivent des identifiants uniques)
         chargerDossier: (valeurs) => dispatch({ type: 'DOSSIER/CHARGER', valeurs: valeurs.events ? { ...valeurs, events: garantirIdsUniques(valeurs.events) } : valeurs }),
         reinitialiserDossier: (valeurs) => dispatch({ type: 'DOSSIER/REINITIALISER', valeurs }),

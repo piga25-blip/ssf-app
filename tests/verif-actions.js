@@ -455,6 +455,13 @@ const base = () => {
     let erreurPartage = null;
     try { reducteurDonnees(e, { type: 'SECOURS/REGLER_PARTAGE', topo: 'oui' }); } catch (x) { erreurPartage = x.message; }
     verifier('Secours : réglage du partage invalide refusé', /invalide/.test(erreurPartage || ''));
+    // Recherche en cavité labyrinthique (tableau SSF 035) : détails dans tests/verif-labyrinthe.js
+    e = appliquer(e, { type: 'RECHERCHES/AJOUTER', ligne: { id: 'rech1', equipe: 'Équipe 1', type: 'axe', depart: iso(14) } });
+    e = appliquer(e, { type: 'RECHERCHES/AJOUTER', ligne: { id: 'rech2', equipe: 'Équipe 2', type: 'rapide', precedente: 'rech1', depart: iso(15) } });
+    e = appliquer(e, { type: 'RECHERCHES/MODIFIER', id: 'rech2', champs: { retour: iso(16), resultat: 'nonTerminee' } });
+    verifier('Recherche : lignes n° 1 et 2, résultat enregistré', e.recherches.map(l => l.numero).join() === '1,2' && e.recherches[1].resultat === 'nonTerminee');
+    e = appliquer(e, { type: 'RECHERCHES/SUPPRIMER', id: 'rech1' });
+    verifier('Recherche : ligne supprimée, la suivante ne reprend plus de zone', e.recherches.length === 1 && e.recherches[0].precedente === null);
     let erreur2 = null;
     try { reducteurDonnees(e, { type: 'ACTION/INEXISTANTE' }); } catch (x) { erreur2 = x.message; }
     verifier('Action inconnue refusée', /Action inconnue/.test(erreur2 || ''));

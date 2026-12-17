@@ -377,11 +377,16 @@ En cas d'installation douteuse sur un PC : `dist/Diagnostic/diagnostic-ssf.cmd` 
   fenêtre « Importer et Fusionner une MC Secondaire » — dans l'aperçu chronologique, des lignes passaient
   au-dessus de l'en-tête du tableau en faisant défiler (marge haute du cadre, `Modals.jsx`).
 
+- **Recherche en cavité labyrinthique** (17/12/2026, sur `main`, pas encore dans une version) :
+  case dans les infos du secours, mission et résultat des équipes de recherche dans la main courante,
+  onglet « 🧭 Recherche labyrinthe » (tableau SSF 035, aides, impressions). Détails dans
+  [`PROJETS_EN_ETUDE.md`](PROJETS_EN_ETUDE.md) §2.
+
 ## 7. Reste à faire
 
-- **Projets en étude** (15/12/2026, rien codé) : programme séparé « SSF Plongée » (imprimés 079 à 090)
-  et recherche en cavité labyrinthique (SSF 034 et 035) dans l'application actuelle. Voir
-  [`PROJETS_EN_ETUDE.md`](PROJETS_EN_ETUDE.md).
+- **Projets en étude** : programme séparé « SSF Plongée » (imprimés 079 à 090, rien codé, relecture
+  en attente) ; recherche en cavité labyrinthique (SSF 034 et 035) codée le 17/12/2026, à publier
+  (scénario, film, notice à faire). Voir [`PROJETS_EN_ETUDE.md`](PROJETS_EN_ETUDE.md).
 - **Scénario de formation** : ajouter la récupération depuis la base nationale (à faire plus tard,
   à la demande de l'utilisateur).
 - **Films** : à retourner une fois les remarques des conseillers techniques traitées (bouton
