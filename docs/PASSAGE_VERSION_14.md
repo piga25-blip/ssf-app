@@ -1,15 +1,15 @@
 # Passage de la version réseau en version officielle (14.0.0)
 
 Préparé le 05/10/2026, **publié le 05/10/2026** (release GitHub `v14.0.0`, Windows et Mac).
-Correctifs **14.0.1 publié le 06/10/2026**, **14.0.2 publié le 08/10/2026** **14.0.3** et **14.0.4 publiés le 16/10/2026**, **14.0.5 publié le 23/10/2026**, **14.0.6**, **14.0.7** et **14.0.8 publiés le 24/10/2026**, **14.0.9 publié le 25/10/2026**, **14.0.10** et **14.0.11 publiés le 18/11/2026**, **14.0.12** et **14.1.0 publiés le 01/12/2026**, **14.2.0 publié le 02/12/2026**, **14.2.1 publié le 03/12/2026**, **14.2.2 publié le 04/12/2026**, **14.2.3 publié le 09/12/2026** (voir §6).
-Dernière mise à jour du document : 09/12/2026 (routeur de terrain, partage de connexion d'un smartphone, kits, 14.0.3, base nationale, 14.0.4, 14.0.5, 14.0.6 à 14.0.8, kits en 14.0.8, 14.0.9, 14.0.10, kits en 14.0.10, 14.0.11 et ses kits, 14.0.12 et ses kits, 14.1.0 et ses kits, 14.2.0 et ses kits, 14.2.1 et ses kits, 14.2.2 et ses kits, 14.2.3 et ses kits).
+Correctifs **14.0.1 publié le 06/10/2026**, **14.0.2 publié le 08/10/2026** **14.0.3** et **14.0.4 publiés le 16/10/2026**, **14.0.5 publié le 23/10/2026**, **14.0.6**, **14.0.7** et **14.0.8 publiés le 24/10/2026**, **14.0.9 publié le 25/10/2026**, **14.0.10** et **14.0.11 publiés le 18/11/2026**, **14.0.12** et **14.1.0 publiés le 01/12/2026**, **14.2.0 publié le 02/12/2026**, **14.2.1 publié le 03/12/2026**, **14.2.2 publié le 04/12/2026**, **14.2.3 publié le 09/12/2026**, **14.3.0 publié le 17/12/2026** (voir §6).
+Dernière mise à jour du document : 17/12/2026 (routeur de terrain, partage de connexion d'un smartphone, kits, 14.0.3, base nationale, 14.0.4, 14.0.5, 14.0.6 à 14.0.8, kits en 14.0.8, 14.0.9, 14.0.10, kits en 14.0.10, 14.0.11 et ses kits, 14.0.12 et ses kits, 14.1.0 et ses kits, 14.2.0 et ses kits, 14.2.1 et ses kits, 14.2.2 et ses kits, 14.2.3 et ses kits, 14.3.0 et ses fiches).
 Ce document garde la trace de la préparation et liste ce qui reste à faire après la publication.
 
 ## 1. Les dossiers de travail
 
 | Dossier | Branche | Rôle |
 |---|---|---|
-| `C:\Projets\SSF` | `main` | **Version officielle publiée (14.2.3)** : contient désormais le code réseau. Les corrections futures se font ici. |
+| `C:\Projets\SSF` | `main` | **Version officielle publiée (14.3.0)** : contient désormais le code réseau. Les corrections futures se font ici. |
 | `C:\Projets\SSF-Reseau` | `reseau-local` | Ancienne version réseau **de test** (« Application SSF Reseau (test) ») ; garde les anciens films tournés avec la version de test. |
 | `C:\Projets\SSF-v14` | `version-14` | Branche de préparation de la 14 ; `main` a été avancé dessus. N'est plus nécessaire pour publier. |
 
@@ -373,20 +373,23 @@ En cas d'installation douteuse sur un PC : `dist/Diagnostic/diagnostic-ssf.cmd` 
     `voix.js neurale <id>` ; copies avec et sans voix dans `E:\Vidéos\Films de formation SSF\`
     (`Avec voix` et `Sans voix`).
 
-- **Correction à publier** (15/12/2026, commit `e8ec0f3` sur `main`, pas encore dans une version) :
-  fenêtre « Importer et Fusionner une MC Secondaire » — dans l'aperçu chronologique, des lignes passaient
-  au-dessus de l'en-tête du tableau en faisant défiler (marge haute du cadre, `Modals.jsx`).
-
-- **Recherche en cavité labyrinthique** (17/12/2026, sur `main`, pas encore dans une version) :
-  case dans les infos du secours, mission et résultat des équipes de recherche dans la main courante,
-  onglet « 🧭 Recherche labyrinthe » (tableau SSF 035, aides, impressions). Détails dans
-  [`PROJETS_EN_ETUDE.md`](PROJETS_EN_ETUDE.md) §2.
+- **Version 14.3.0 publiée** (17/12/2026, release `v14.3.0`, Windows et Mac, commits `fdbf572` et
+  `5845b3f` sur `main`) :
+  - recherche en cavité labyrinthique (SSF 034 / 035) : case dans les infos du secours, mission et
+    résultat des équipes de recherche dans la main courante, onglet « 🧭 Recherche labyrinthe »
+    (tableau SSF 035, aides, impressions), zones tracées sur la topo, résumé sans noms pour les
+    partenaires, tableau complet dans la copie CRON. Détails dans [`PROJETS_EN_ETUDE.md`](PROJETS_EN_ETUDE.md) §2 ;
+  - corrections après l'exercice de Fontvieille (clics pendant le tracé, résultat annoncé avant le
+    retour, vérification par personnes, mot-clé « recherche » pour le type Reconnaissance) ;
+  - aperçu de fusion d'une MC secondaire : l'en-tête du tableau reste en haut (commit `e8ec0f3`) ;
+  - tests `verif-labyrinthe` et `verif-labyrinthe-ecran` ajoutés à `npm test` ; fiches en 14.3.0.
+    Notice Word et kits pas encore mis à jour.
 
 ## 7. Reste à faire
 
 - **Projets en étude** : programme séparé « SSF Plongée » (imprimés 079 à 090, rien codé, relecture
-  en attente) ; recherche en cavité labyrinthique (SSF 034 et 035) codée le 17/12/2026, à publier
-  (scénario, film, notice à faire). Voir [`PROJETS_EN_ETUDE.md`](PROJETS_EN_ETUDE.md).
+  en attente) ; recherche en cavité labyrinthique (SSF 034 et 035) publiée en 14.3.0 le 17/12/2026
+  (scénario, film, notice et kits à faire). Voir [`PROJETS_EN_ETUDE.md`](PROJETS_EN_ETUDE.md).
 - **Scénario de formation** : ajouter la récupération depuis la base nationale (à faire plus tard,
   à la demande de l'utilisateur).
 - **Films** : à retourner une fois les remarques des conseillers techniques traitées (bouton
