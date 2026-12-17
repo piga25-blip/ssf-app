@@ -1,0 +1,19 @@
+Exercice de Fontvieille - plan et licence
+
+Le plan utilisé dans cet exercice :
+« Mines supérieures de Combe Lambert, galeries 51, Guiraud, Paliopy », Citou (Aude).
+Topographie : Marie Guérard, Michel Noël, C. Bès. Dessin : Christophe Bès. © S.C.M. 2009.
+Publié sur Grottocenter (document n° 20299, https://grottocenter.org/ui/documents/20299)
+sous licence Creative Commons Attribution - Partage dans les mêmes conditions (CC BY-SA).
+https://creativecommons.org/licenses/by-sa/4.0/deed.fr
+
+Fichiers concernés :
+- Fontvieille_plan_SCM_2009.jpg : le plan d'origine ;
+- Plan_formateur.png : plan annoté pour le formateur (version modifiée, CC BY-SA) ;
+- Exercice_Fontvieille.docx et Exercice_Fontvieille.pdf : contiennent le plan et des copies
+  d'écran de l'onglet Topo (versions modifiées, CC BY-SA).
+
+Toute réutilisation doit citer les auteurs et la licence, et diffuser les versions modifiées
+sous la même licence CC BY-SA.
+
+Les victimes, l'alerte, les équipes et les sauveteurs de l'exercice sont fictifs.

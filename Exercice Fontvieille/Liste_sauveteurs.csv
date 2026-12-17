@@ -1,0 +1,22 @@
+ID;Nom;Prénom;Rôle;SSF
+25-001;GIRARD;Antoine;CT, Gestion PC;25
+25-002;MARTIN;Alice;CE évacuation, Eq assistance victime;25
+25-003;BERNARD;Bruno;Eq évacuation, Eq transmission;25
+25-004;DUBOIS;Chloé;CE assistance victime, Médecin;25
+25-005;THOMAS;David;Eq évacuation;25
+25-006;ROBERT;Emma;Plongeur;25
+25-007;PETIT;Félix;Eq assistance victime, Eq évacuation;25
+25-008;DURAND;Gaëlle;Eq assistance victime, Infirmier;25
+25-009;LEROY;Hugo;Eq désob, Artificier;25
+25-010;MOREAU;Inès;CE transmission;25
+39-001;SIMON;Julien;CT, Eq transmission;39
+39-002;LAURENT;Karine;Eq évacuation;39
+70-001;LEFEBVRE;Léo;CE évacuation, Eq transmission;70
+90-001;MICHEL;Manon;Eq transmission;90
+G-001;ROUX;Pierre;Gendarme PGHM, Gestion matériel;Gendarmerie
+P-001;GARCIA;Nora;Infirmière;Pompier
+25-011;VIDAL;Claire;Gestion PC, secrétaire;25
+25-012;MOREL;Paul;Gestion PC, secrétaire;25
+25-013;NICOLAS;Sarah;Gestion PC, secrétaire;25
+25-014;FAURE;Lucie;CE transmission, TPS de surface;25
+R-001;BOYER;Marc;Radioamateur;ADRASEC 25
