@@ -57,12 +57,14 @@ Ils sont classés en trois séries : le logiciel, le mode réseau, et un scénar
 **3. Les kits d'essai et de formation**
 
 Pour essayer l'application sur le terrain ou former des gestionnaires, chaque kit réunit tout dans un seul fichier .zip, à décompresser :
-- **Windows** (137 Mo) : https://github.com/piga25-blip/ssf-app/releases/download/kits/Kit-essai-terrain-14.zip
-- **Mac** (259 Mo) : https://github.com/piga25-blip/ssf-app/releases/download/kits/Kit-essai-Mac-14.zip
+- **Windows** (94 Mo) : https://github.com/piga25-blip/ssf-app/releases/download/kits/Kit-essai-terrain-14.zip
+- **Mac** (216 Mo) : https://github.com/piga25-blip/ssf-app/releases/download/kits/Kit-essai-Mac-14.zip
 
-Chaque kit contient l'installateur de la version 14.3.0, une fiche d'essai à imprimer et la notice de la version 14. Il contient aussi deux scénarios de formation :
+Chaque kit contient l'installateur de la version 14.3.0, une fiche d'essai à imprimer, la notice de la version 14 et le mode d'emploi détaillé (42 pages). Il contient aussi deux scénarios de formation :
 - le scénario général des gestionnaires (exercice dicté de 2 h à 4 h, qui fait utiliser toutes les fonctions) ;
-- le scénario de recherche en cavité labyrinthique (2 h, méthode SSF 034), avec le plan de la mine, la liste des sauveteurs, le plan du formateur et le film correspondant.
+- le scénario de recherche en cavité labyrinthique (2 h, méthode SSF 034), avec le plan de la mine, la liste des sauveteurs, et le plan du formateur.
+
+Pour que les kits restent légers, les films n'y sont pas : ils sont sur la page des films ci-dessus (un lien est dans chaque kit).
 
 N'hésitez pas à me faire part de vos remarques ou des difficultés rencontrées.
 
