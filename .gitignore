@@ -25,8 +25,9 @@ tests/sortie/
 # Vidéos et film des scénarios (régénérés par tests/film/tourner.js et monter.js)
 tests/film/sortie/
 
-# Vérification du scénario de formation (régénérés par tests/scenario-formation/jouer.js)
+# Vérification des scénarios de formation (régénérés par tests/scenario-formation/jouer.js et jouer-labyrinthe.js)
 tests/scenario-formation/sortie/
+tests/scenario-formation/sortie-labyrinthe/
 tests/scenario-formation/journal.txt
 
 # Topos réelles (gouffre de Montaigu) pour les films : ne pas publier dans le dépôt

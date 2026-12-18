@@ -387,6 +387,11 @@ En cas d'installation douteuse sur un PC : `dist/Diagnostic/diagnostic-ssf.cmd` 
   installateurs 14.2.3 retirés ; fiches en 14.3.0, PDF refaits ; notice Word : puce « Nouveautés de
   la 14.3.0 » et exemple de numéro en 14.3.0, copiée dans les kits. Diaporama de présentation : 22
   diapositives (nouvelle « La recherche en cavité labyrinthique », chronologie, 24 films), PDF et notes refaits.
+- **Scénario de formation « recherche labyrinthe »** (18/12/2026) : c'est l'exercice de la mine de
+  Fontvieille (`Exercice Fontvieille/Exercice_Fontvieille.docx` et `.pdf`, 2 h, 6 phases, corrigé du
+  tableau SSF 035). Rejoué sur la 14.3.0 par `node tests/scenario-formation/jouer-labyrinthe.js` :
+  38/38 étapes conformes, tableau final identique au corrigé (9 lignes, 525 m de fil). Document mis à
+  jour : version 14.3.0 nécessaire, boutons « 💾 Fichier à envoyer », renvoi au film n° 10.
 - **Film 10 « Rechercher dans une cavité labyrinthique »** (18/12/2026, `14-labyrinthe.js`, 15,3 min,
   validé par l'utilisateur) : méthode SSF 034, case des infos du secours, mission au départ PC, résultat
   au retour, victime annoncée par téléphone, tableau SSF 035 et aides, vérification par d'autres
@@ -398,7 +403,7 @@ En cas d'installation douteuse sur un PC : `dist/Diagnostic/diagnostic-ssf.cmd` 
 
 - **Projets en étude** : programme séparé « SSF Plongée » (imprimés 079 à 090, rien codé, relecture
   en attente) ; recherche en cavité labyrinthique (SSF 034 et 035) publiée en 14.3.0 le 17/12/2026
-  (scénario de formation à faire ; film, notice et kits faits). Voir [`PROJETS_EN_ETUDE.md`](PROJETS_EN_ETUDE.md).
+  (scénario de formation, film, notice et kits faits). Voir [`PROJETS_EN_ETUDE.md`](PROJETS_EN_ETUDE.md).
 - **Scénario de formation** : ajouter la récupération depuis la base nationale (à faire plus tard,
   à la demande de l'utilisateur).
 - **Films** : à retourner une fois les remarques des conseillers techniques traitées (bouton
