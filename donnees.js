@@ -910,7 +910,10 @@ const ACTIONS_DONNEES = {
 
 
     // Ligne saisie (ou créée par un écran) : construite entièrement par l'appelant
+    // Une ligne déjà présente (même id) n'est pas ajoutée une seconde fois : une ligne envoyée par
+    // SSF Plongée peut arriver deux fois après une coupure du réseau.
     'MC/AJOUTER'(etat, { evenement }) {
+        if (evenement && evenement.id && etat.events.some(e => e && e.id === evenement.id)) return etat;
         return { ...etat, events: [...etat.events, evenement] };
     },
 

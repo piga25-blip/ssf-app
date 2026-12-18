@@ -18,6 +18,8 @@ var CATEGORIES_MC = [
     { id: 'incident', nom: '⚠️ Incident', couleur: 'yellow' },
     { id: 'administratif', nom: '📋 Administratif', couleur: 'gray' },
     { id: 'personnel', nom: '👤 Personnel', couleur: 'cyan' },
+    // Lignes envoyées par le programme SSF Plongée (équipes PL n, gaz, charges, incidents plongée)
+    { id: 'plongee', nom: '🤿 Plongée', couleur: 'cyan' },
     { id: 'autre', nom: '🎯 Autre', couleur: 'pink' }
 ];
 
