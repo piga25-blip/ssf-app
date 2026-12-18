@@ -1,7 +1,7 @@
 {
   "name": "ssf-app",
   "productName": "Application SSF",
-  "version": "14.3.0",
+  "version": "14.3.1",
   "description": "Application SSF - Secours Souterrain Français",
   "main": "main.js",
   "scripts": {
