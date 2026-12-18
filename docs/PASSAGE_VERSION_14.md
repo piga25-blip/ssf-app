@@ -396,7 +396,8 @@ En cas d'installation douteuse sur un PC : `dist/Diagnostic/diagnostic-ssf.cmd` 
   plan, liste des sauveteurs, plan du formateur, licence).
   Scénario général des gestionnaires (`docs/Scenario_Formation_Gestionnaires_SSF.docx`, non suivi par
   git) : paragraphe « Recherche en cavité labyrinthique » dans le mode d'emploi (film n° 10, scénario de
-  Fontvieille). Le document Claude du scénario général, plus ancien que le Word (06/10/2026), n'est pas modifié.
+  Fontvieille). Le document Claude du scénario général (resté en 14.0.1) est réimporté depuis ce Word le 18/12/2026 :
+  nouvel onglet en premier, ancien contenu gardé dans l'onglet « Ancienne version (14.0.1, 06/10/2026) ».
 - **Film 10 « Rechercher dans une cavité labyrinthique »** (18/12/2026, `14-labyrinthe.js`, 15,3 min,
   validé par l'utilisateur) : méthode SSF 034, case des infos du secours, mission au départ PC, résultat
   au retour, victime annoncée par téléphone, tableau SSF 035 et aides, vérification par d'autres
