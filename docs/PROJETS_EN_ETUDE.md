@@ -1,13 +1,14 @@
 # Projets en étude
 
 Deux projets ont été étudiés le 15/12/2026 à partir des imprimés nationaux du SSF (mallette du CTDS).
-Le programme plongée attend la relecture du responsable plongée (rien n'est codé). La recherche en
-cavité labyrinthique est **codée depuis le 17/12/2026**, pas encore publiée.
+Le programme plongée a reçu le feu vert du TRSP le 18/12/2026 : il se construit dans un projet séparé,
+`E:\Projets\SSF-Plongee` (lot 1 fait le 18/12/2026). La recherche en cavité labyrinthique est publiée
+en 14.3.0 (17/12/2026).
 
 | Projet | Imprimés | Solution proposée | Où en est-on |
 | --- | --- | --- | --- |
-| Programme plongée | SSF 079, 086, 087, 088, 090 (et 092) | Programme **séparé** « SSF Plongée », aucune modification de l'application actuelle | Plan validé par l'utilisateur, transmis au responsable plongée |
-| Recherche en cavité labyrinthique | SSF 034, 035 (et étiquettes 036 à 039) | **Ajout léger** dans l'application actuelle, visible seulement si une case est cochée | Maquettes validées par l'utilisateur, **codé le 17/12/2026** (à publier) |
+| Programme plongée | SSF 079, 086, 087, 088, 090 (et 092) | Programme **séparé** « SSF Plongée », aucune modification de l'application actuelle | Feu vert du TRSP le 18/12/2026 ; **lot 1 fait** (programme, fichier des plongeurs, plongeurs et porteurs, main courante plongée) ; suite : lot 2, gaz SSF 090 |
+| Recherche en cavité labyrinthique | SSF 034, 035 (et étiquettes 036 à 039) | **Ajout léger** dans l'application actuelle, visible seulement si une case est cochée | Codé le 17/12/2026, **publié en 14.3.0** |
 
 Les deux propositions détaillées sont des documents en ligne, à relire et à commenter :
 
