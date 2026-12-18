@@ -392,6 +392,8 @@ En cas d'installation douteuse sur un PC : `dist/Diagnostic/diagnostic-ssf.cmd` 
   tableau SSF 035). Rejoué sur la 14.3.0 par `node tests/scenario-formation/jouer-labyrinthe.js` :
   38/38 étapes conformes, tableau final identique au corrigé (9 lignes, 525 m de fil). Document mis à
   jour : version 14.3.0 nécessaire, boutons « 💾 Fichier à envoyer », renvoi au film n° 10.
+  Copié dans les deux kits, sous-dossier « Scénario recherche labyrinthe (Fontvieille) » (Word, PDF,
+  plan, liste des sauveteurs, plan du formateur, licence).
 - **Film 10 « Rechercher dans une cavité labyrinthique »** (18/12/2026, `14-labyrinthe.js`, 15,3 min,
   validé par l'utilisateur) : méthode SSF 034, case des infos du secours, mission au départ PC, résultat
   au retour, victime annoncée par téléphone, tableau SSF 035 et aides, vérification par d'autres
