@@ -54,6 +54,8 @@ Ils sont classés en trois séries : le logiciel, le mode réseau, et un scénar
 - choisir la version avec voix ou sans voix. La version sans voix sert à commenter soi-même en formation ;
 - cocher plusieurs films pour les télécharger en une fois.
 
+Les films avec voix sont aussi sur YouTube, dans la playlist « Application SSF Unifiée : films de formation » : **https://www.youtube.com/playlist?list=PLDh0eSLxAPZM**. C'est le plus simple pour les regarder sur un téléphone ou une tablette, ou pour envoyer le lien d'un seul film : sur la page des films, chaque film a aussi son bouton « YouTube ».
+
 **3. Les kits d'essai et de formation**
 
 Pour essayer l'application sur le terrain ou former des gestionnaires, chaque kit réunit tout dans un seul fichier .zip, à décompresser :
