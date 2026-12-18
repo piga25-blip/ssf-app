@@ -401,6 +401,7 @@ En cas d'installation douteuse sur un PC : `dist/Diagnostic/diagnostic-ssf.cmd` 
   Export PDF du document Claude : `docs/Scenario_Formation_Gestionnaires_SSF.pdf` (43 pages, A4), copié à la
   racine des deux kits ; les fiches d'essai citent ce PDF et le scénario labyrinthe (PDF des fiches refaits,
   copiés dans les kits).
+  Film n° 10 (version avec la voix, 49 Mo) ajouté au dossier du scénario Fontvieille dans les deux kits.
 - **Film 10 « Rechercher dans une cavité labyrinthique »** (18/12/2026, `14-labyrinthe.js`, 15,3 min,
   validé par l'utilisateur) : méthode SSF 034, case des infos du secours, mission au départ PC, résultat
   au retour, victime annoncée par téléphone, tableau SSF 035 et aides, vérification par d'autres
