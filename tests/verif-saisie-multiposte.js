@@ -155,9 +155,13 @@ const ID_SECOURS = /Gouffre Multiposte/;
             });
         });
         await p.waitForTimeout(2000);
-        const traiter = (page) => page.locator('div:visible', { hasText: 'Rappel à valider' })
-            .filter({ has: page.locator('button', { hasText: 'Traité' }) }).last().locator('button', { hasText: 'Traité' }).click();
-        await Promise.all([traiter(postes[0]), traiter(postes[1])]);
+        // Boutons repérés d'avance, puis clics envoyés ensemble : si un poste valide un peu avant l'autre,
+        // le bouton disparaît du second (normal) et un clic de Playwright attendrait pour rien.
+        const boutonTraite = (page) => page.locator('div:visible', { hasText: 'Rappel à valider' })
+            .filter({ has: page.locator('button', { hasText: 'Traité' }) }).last().locator('button', { hasText: 'Traité' }).elementHandle();
+        const boutons = await Promise.all([boutonTraite(postes[0]), boutonTraite(postes[1])]);
+        const presents = await Promise.all(boutons.map(b => b.evaluate(el => { const present = el.isConnected; el.click(); return present; })));
+        controler('5. Bouton « Traité » cliqué sur les deux postes avant la validation de l\'autre', presents.every(Boolean));
         await p.waitForTimeout(2000);
         s = await secours();
         const validations = s.events.filter(e => (e.evenement || '').includes('Rappel à valider') && (e.evenement || '').startsWith('✓'));

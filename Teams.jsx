@@ -1123,7 +1123,7 @@ ${equipeOrigine.name} n'a plus de membre : elle est dissoute (voir « Équipes d
                                                     setExpandedTeams(next);
                                                 }}
                                             >
-                                                <div className="flex items-center gap-3 flex-1 min-w-0">
+                                                <div className="flex items-center gap-3 flex-1 min-w-0 overflow-hidden">
                                                     <span className="text-lg font-black text-blue-800 whitespace-nowrap">{team.name}</span>
                                                     {(() => {
                                                         const lieu = team.lieu || (team.sousTerre ? 'souterre' : null);
@@ -1146,9 +1146,11 @@ ${equipeOrigine.name} n'a plus de membre : elle est dissoute (voir « Équipes d
                                             {/* ── CONTENU DÉPLOYÉ ── */}
                                             {isExpanded && (
                                                 <div className="border-t border-blue-200 p-4">
-                                                    <div className="flex justify-between items-start mb-3">
+                                                    {/* Fenêtre étroite ou affichage agrandi : les boutons passent sous le titre au lieu d'être coupés */}
+                                                    <div className="flex flex-wrap justify-between items-start gap-2 mb-3">
                                                         <div
-                                                            className="flex items-center gap-3 cursor-pointer hover:bg-blue-50 p-2 rounded transition-colors flex-1"
+                                                            className="flex items-center gap-3 cursor-pointer hover:bg-blue-50 p-2 rounded transition-colors min-w-0"
+                                                            style={{flex:'1 1 260px'}}
                                                             onClick={() => chargerEquipePourEdition(team)}
                                                             title="Cliquer pour modifier"
                                                         >
@@ -1160,14 +1162,14 @@ ${equipeOrigine.name} n'a plus de membre : elle est dissoute (voir « Équipes d
                                                             </div>
                                                             <span className="text-xs text-blue-600">✏️ Modifier</span>
                                                         </div>
-                                                        <button
-                                                            onClick={() => imprimerEquipe(team.id)}
-                                                            className="bg-gray-100 text-gray-700 px-3 py-2 rounded hover:bg-gray-200 ml-2"
-                                                            title="Imprimer"
-                                                        >
-                                                            🖨️
-                                                        </button>
-                                                        <div className="flex gap-2 ml-2">
+                                                        <div className="flex flex-wrap justify-end gap-2 ml-auto">
+                                                            <button
+                                                                onClick={() => imprimerEquipe(team.id)}
+                                                                className="bg-gray-100 text-gray-700 px-3 py-2 rounded hover:bg-gray-200"
+                                                                title="Imprimer"
+                                                            >
+                                                                🖨️
+                                                            </button>
                                                             <button
                                                                 onClick={() => {
                                                                     if (addingMembersToTeam === team.id) {
@@ -1301,7 +1303,7 @@ ${equipeOrigine.name} n'a plus de membre : elle est dissoute (voir « Équipes d
                                                                 const member = masterSauveteursList.find(s => s.id === memberId);
                                                                 if (!member) return null;
                                                                 return (
-                                                                    <div key={memberId} className="flex items-center gap-2">
+                                                                    <div key={memberId} className="flex flex-wrap items-center gap-2">
                                                                         <span className="text-sm font-medium w-32 truncate">{member.name}</span>
                                                                         <input
                                                                             type="text"
