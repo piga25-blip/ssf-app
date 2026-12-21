@@ -1,15 +1,15 @@
 # Passage de la version réseau en version officielle (14.0.0)
 
 Préparé le 05/10/2026, **publié le 05/10/2026** (release GitHub `v14.0.0`, Windows et Mac).
-Correctifs **14.0.1 publié le 06/10/2026**, **14.0.2 publié le 08/10/2026** **14.0.3** et **14.0.4 publiés le 16/10/2026**, **14.0.5 publié le 23/10/2026**, **14.0.6**, **14.0.7** et **14.0.8 publiés le 24/10/2026**, **14.0.9 publié le 25/10/2026**, **14.0.10** et **14.0.11 publiés le 18/11/2026**, **14.0.12** et **14.1.0 publiés le 01/12/2026**, **14.2.0 publié le 02/12/2026**, **14.2.1 publié le 03/12/2026**, **14.2.2 publié le 04/12/2026**, **14.2.3 publié le 09/12/2026**, **14.3.0 publié le 17/12/2026** (voir §6).
-Dernière mise à jour du document : 17/12/2026 (routeur de terrain, partage de connexion d'un smartphone, kits, 14.0.3, base nationale, 14.0.4, 14.0.5, 14.0.6 à 14.0.8, kits en 14.0.8, 14.0.9, 14.0.10, kits en 14.0.10, 14.0.11 et ses kits, 14.0.12 et ses kits, 14.1.0 et ses kits, 14.2.0 et ses kits, 14.2.1 et ses kits, 14.2.2 et ses kits, 14.2.3 et ses kits, 14.3.0 et ses fiches).
+Correctifs **14.0.1 publié le 06/10/2026**, **14.0.2 publié le 08/10/2026** **14.0.3** et **14.0.4 publiés le 16/10/2026**, **14.0.5 publié le 23/10/2026**, **14.0.6**, **14.0.7** et **14.0.8 publiés le 24/10/2026**, **14.0.9 publié le 25/10/2026**, **14.0.10** et **14.0.11 publiés le 18/11/2026**, **14.0.12** et **14.1.0 publiés le 01/12/2026**, **14.2.0 publié le 02/12/2026**, **14.2.1 publié le 03/12/2026**, **14.2.2 publié le 04/12/2026**, **14.2.3 publié le 09/12/2026**, **14.3.0 publié le 17/12/2026**, **14.3.1 publié le 18/12/2026**, **14.3.2 publié le 21/12/2026** (voir §6).
+Dernière mise à jour du document : 21/12/2026 (routeur de terrain, partage de connexion d'un smartphone, kits, 14.0.3, base nationale, 14.0.4, 14.0.5, 14.0.6 à 14.0.8, kits en 14.0.8, 14.0.9, 14.0.10, kits en 14.0.10, 14.0.11 et ses kits, 14.0.12 et ses kits, 14.1.0 et ses kits, 14.2.0 et ses kits, 14.2.1 et ses kits, 14.2.2 et ses kits, 14.2.3 et ses kits, 14.3.0 et ses fiches, 14.3.2 et ses kits).
 Ce document garde la trace de la préparation et liste ce qui reste à faire après la publication.
 
 ## 1. Les dossiers de travail
 
 | Dossier | Branche | Rôle |
 |---|---|---|
-| `C:\Projets\SSF` | `main` | **Version officielle publiée (14.3.0)** : contient désormais le code réseau. Les corrections futures se font ici. |
+| `C:\Projets\SSF` | `main` | **Version officielle publiée (14.3.2)** : contient désormais le code réseau. Les corrections futures se font ici. |
 | `C:\Projets\SSF-Reseau` | `reseau-local` | Ancienne version réseau **de test** (« Application SSF Reseau (test) ») ; garde les anciens films tournés avec la version de test. |
 | `C:\Projets\SSF-v14` | `version-14` | Branche de préparation de la 14 ; `main` a été avancé dessus. N'est plus nécessaire pour publier. |
 
@@ -408,6 +408,12 @@ En cas d'installation douteuse sur un PC : `dist/Diagnostic/diagnostic-ssf.cmd` 
   sauveteurs (phase 2), zones tracées sur la topo, extrait partenaire et copie CRON. Plan de la mine de
   Fontvieille (`Exercice Fontvieille/Fontvieille_plan_SCM_2009.jpg`, CC BY-SA, auteurs cités dans le film).
   Copié avec et sans voix dans `E:\Vidéos\Films de formation SSF\`.
+- **Version 14.3.2 publiée** (21/12/2026, release `v14.3.2`, Windows et Mac, commit `e1b5f11`) : dans la
+  fenêtre Équipes, les boutons d'une équipe dépliée ne sont plus coupés sur une fenêtre étroite ou avec
+  un affichage agrandi (signalé par un CT) ; test `verif-equipes-etroit` ajouté à `npm test`.
+- **Kits passés en 14.3.2** (21/12/2026) : installateurs, fiches (HTML et PDF) et notice Word (puce
+  « Nouveautés des 14.3.1 et 14.3.2 ») ; le mode d'emploi reste celui de la 14.3.0. Zips remplacés dans la
+  release `kits`, page des films et mail de diffusion à jour.
 
 ## 7. Reste à faire
 

@@ -8,7 +8,7 @@ Voici comment installer l'application SSF de gestion des secours sur votre ordin
 
 **1. Installer l'application**
 
-Il faut une connexion Internet. Un petit programme d'installation télécharge puis installe automatiquement la dernière version de l'application (aujourd'hui la 14.3.0).
+Il faut une connexion Internet. Un petit programme d'installation télécharge puis installe automatiquement la dernière version de l'application (aujourd'hui la 14.3.2).
 
 **Sur un PC Windows**
 1. Téléchargez le programme d'installation : https://github.com/piga25-blip/ssf-app/releases/download/bootstrap/SSF-Bootstrap.exe
@@ -27,9 +27,9 @@ Il faut une connexion Internet. Un petit programme d'installation télécharge p
 **Ensuite**, l'application se met à jour d'elle-même : à chaque nouvelle version, elle propose la mise à jour au démarrage.
 
 Si le programme d'installation ne fonctionne pas, vous pouvez télécharger directement l'installateur : https://github.com/piga25-blip/ssf-app/releases/latest
-- Windows : « Application-SSF-Setup-14.3.0.exe »
-- Mac à puce Apple : « Application-SSF-14.3.0-arm64.dmg »
-- Mac Intel : « Application-SSF-14.3.0.dmg »
+- Windows : « Application-SSF-Setup-14.3.2.exe »
+- Mac à puce Apple : « Application-SSF-14.3.2-arm64.dmg »
+- Mac Intel : « Application-SSF-14.3.2.dmg »
 
 **Si votre antivirus bloque l'installation ou la mise à jour**
 
@@ -62,7 +62,7 @@ Pour essayer l'application sur le terrain ou former des gestionnaires, chaque ki
 - **Windows** (94 Mo) : https://github.com/piga25-blip/ssf-app/releases/download/kits/Kit-essai-terrain-14.zip
 - **Mac** (216 Mo) : https://github.com/piga25-blip/ssf-app/releases/download/kits/Kit-essai-Mac-14.zip
 
-Chaque kit contient l'installateur de la version 14.3.0, une fiche d'essai à imprimer, la notice de la version 14 et le mode d'emploi détaillé (42 pages). Il contient aussi deux scénarios de formation :
+Chaque kit contient l'installateur de la version 14.3.2, une fiche d'essai à imprimer, la notice de la version 14 et le mode d'emploi détaillé (42 pages). Il contient aussi deux scénarios de formation :
 - le scénario général des gestionnaires (exercice dicté de 2 h à 4 h, qui fait utiliser toutes les fonctions) ;
 - le scénario de recherche en cavité labyrinthique (2 h, méthode SSF 034), avec le plan de la mine, la liste des sauveteurs, et le plan du formateur.
 
